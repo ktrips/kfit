@@ -986,6 +986,10 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // 起動直後のループ動画が他アプリの音楽・イヤホン接続を奪わないようにする
         KfitAudioSession.activateAmbientMixing()
 
+        // AdMob の動画/リッチメディア広告が起動直後に音（音楽）を鳴らさないよう、アプリ全体でミュート
+        MobileAds.shared.isApplicationMuted = true
+        MobileAds.shared.applicationVolume = 0
+
         // 通知権限をリクエストし、許可後に全通知をスケジュール
         Task { @MainActor in
             let granted = await NotificationManager.shared.requestPermission()

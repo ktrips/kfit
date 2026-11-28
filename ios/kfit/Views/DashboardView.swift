@@ -2301,9 +2301,12 @@ struct DashboardView: View {
 
         // ② スパイラル各時間帯のカスタム活動を、今日投稿された全アイテムの
         //    activityName と名前照合して自動完了（カテゴリを限定しない）
-        let todayAllNames: Set<String> = Set(todayItems.map { $0.activityName }).subtracting([""])
+        //    時間帯別タスクは、その時間帯に投稿されたものだけで一つずつ判定する
+        //    （ある時間帯の Duolingo 投稿で、別の時間帯の Duolingo まで完了にしない）。
+        let namesBySlot = MandalaChartView.eduNamesBySlot(todayItems)
         let activeSlots: [TimeSlot] = [.morning, .noon, .afternoon, .evening]
         for slot in activeSlots {
+            let todayAllNames = namesBySlot[slot.rawValue] ?? []
             guard let goal = timeSlotManager.settings.goalFor(slot),
                   let prog = timeSlotManager.progress.progressFor(slot) else { continue }
             for activity in goal.customActivities where activity.isEnabled {
@@ -2494,6 +2497,7 @@ struct DashboardView: View {
             fixedGoals: dailyFixedGoals,
             todayEduItemCount: todayEduCount,
             todayEduActivityNames: todayEduActivityNames,
+            todayEduNamesBySlot: MandalaChartView.eduNamesBySlot(todayAllEduItems),
             todaySteps: healthKit.todaySteps
         )
     }
@@ -8254,18 +8258,6 @@ private struct DailySetsExpandableSection: View {
             (timeSlotManager.progress.progressFor($0)?.standCompleted ?? 0) >= 1
         }
     }
-    private var dailyCompletedActivityNames: Set<String> {
-        var names = Set<String>()
-        for slot in [TimeSlot.morning, .noon, .afternoon, .evening] {
-            guard let goal = timeSlotManager.settings.goalFor(slot),
-                  let prog = timeSlotManager.progress.progressFor(slot) else { continue }
-            for act in goal.customActivities where act.isEnabled && prog.completedActivityIds.contains(act.id) {
-                names.insert(act.name)
-            }
-        }
-        return names
-    }
-
     private func progressCheckIcon(emoji: String, done: Bool, color: Color) -> some View {
         HStack(spacing: 2) {
             Text(emoji).font(.caption)
@@ -8276,7 +8268,7 @@ private struct DailySetsExpandableSection: View {
     }
 
     private func slotCustomActivityIcon(act: CustomActivity, progress: TimeSlotProgress?, slot: TimeSlot) -> some View {
-        let done = dailyCompletedActivityNames.contains(act.name) || (progress?.completedActivityIds.contains(act.id) ?? false)
+        let done = progress?.completedActivityIds.contains(act.id) ?? false
         return Button {
             Task { await timeSlotManager.toggleCustomActivity(id: act.id, at: slot) }
         } label: {

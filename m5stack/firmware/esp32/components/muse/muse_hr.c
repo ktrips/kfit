@@ -20,7 +20,6 @@
 
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
-#include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -28,6 +27,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "muse_fit.h"
 #include "muse_mem.h"
 #include "muse_settings.h"
 #include "muse_state.h"
@@ -41,11 +41,14 @@ static const char *TAG = "muse_hr";
 #define PART_MAX30100 0x11
 #define PART_MAX30102 0x15
 #define I2C_MS 20
-#define SAMPLE_MS 20
+#define SAMPLE_MS 10
 #define FINGER_WAIT_MS 15000
 #define HOLD_MS 10000
 #define EARLY_MS 4000
 #define FINGER_GONE_MS 4000
+#define FIFO_TAKE 16
+#define I2C_FAIL_REINIT 8
+#define REINIT_US 8000000
 #define MIN_BEATS 4
 #define MIN_BPM 40
 #define MAX_BPM 180
@@ -53,14 +56,12 @@ static const char *TAG = "muse_hr";
 #define MAX_RR_MS (60000 / MIN_BPM)
 #define RR_KEEP 10
 
-typedef enum { SRC_NONE = 0, SRC_MAX30100, SRC_MAX30102, SRC_ANALOG } src_t;
+typedef enum { SRC_NONE = 0, SRC_MAX30100, SRC_MAX30102 } src_t;
 typedef enum { ST_IDLE = 0, ST_WAIT, ST_HOLD, ST_DONE } st_t;
 
 static src_t s_src;
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
-static adc_oneshot_unit_handle_t s_adc;
-static adc_channel_t s_adc_ch;
 static TaskHandle_t s_task;
 static SemaphoreHandle_t s_mu;
 static volatile bool s_run;
@@ -77,6 +78,8 @@ static int s_rr_n;
 static int64_t s_start_us;
 static int64_t s_hold_us;
 static int64_t s_finger_us;
+static int s_i2c_fail;
+static int64_t s_reinit_us;
 
 static esp_err_t wr(uint8_t reg, uint8_t val)
 {
@@ -84,7 +87,9 @@ static esp_err_t wr(uint8_t reg, uint8_t val)
         return ESP_ERR_INVALID_STATE;
     }
     uint8_t buf[2] = { reg, val };
-    xSemaphoreTake(s_mu, portMAX_DELAY);
+    if (xSemaphoreTake(s_mu, pdMS_TO_TICKS(30)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
     esp_err_t err = i2c_master_transmit(s_dev, buf, sizeof(buf), I2C_MS);
     xSemaphoreGive(s_mu);
     return err;
@@ -95,10 +100,25 @@ static esp_err_t rd(uint8_t reg, uint8_t *data, size_t n)
     if (!s_dev || !s_mu) {
         return ESP_ERR_INVALID_STATE;
     }
-    xSemaphoreTake(s_mu, portMAX_DELAY);
+    if (xSemaphoreTake(s_mu, pdMS_TO_TICKS(30)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
     esp_err_t err = i2c_master_transmit_receive(s_dev, &reg, 1, data, n, I2C_MS);
     xSemaphoreGive(s_mu);
     return err;
+}
+
+static void fifo_reset(void)
+{
+    if (s_src == SRC_MAX30102) {
+        wr(0x04, 0x00);
+        wr(0x05, 0x00);
+        wr(0x06, 0x00);
+    } else if (s_src == SRC_MAX30100) {
+        wr(0x02, 0x00);
+        wr(0x03, 0x00);
+        wr(0x04, 0x00);
+    }
 }
 
 static int median_rr(void)
@@ -156,12 +176,6 @@ static void note_sample(float x, int64_t now)
     if (thr < 6.0f) {
         thr = 6.0f;
     }
-    if (s_src == SRC_ANALOG && s_env > thr) {
-        thr = s_env * 0.45f;
-        if (thr < 8.0f) {
-            thr = 8.0f;
-        }
-    }
     float off = thr * 0.35f;
     if (!s_high && d > thr) {
         s_high = true;
@@ -193,61 +207,56 @@ static void note_sample(float x, int64_t now)
     }
 }
 
-static bool analog_read(float *out)
-{
-    int raw = 0;
-    if (!s_adc || adc_oneshot_read(s_adc, s_adc_ch, &raw) != ESP_OK) {
-        return false;
-    }
-    *out = (float)raw;
-    return true;
-}
-
 static bool max_read_ir(float *out)
 {
-    uint8_t wrp = 0, rdp = 0, ist = 0;
+    uint8_t ist = 0;
+    uint8_t ptrs[3];
     uint8_t ptr_wr = (s_src == SRC_MAX30102) ? 0x04 : 0x02;
-    uint8_t ptr_rd = (s_src == SRC_MAX30102) ? 0x06 : 0x04;
     uint8_t fifo = (s_src == SRC_MAX30102) ? 0x07 : 0x05;
-    /* Clear / check the data-ready flag so clones keep filling the FIFO. */
-    (void)rd(0x00, &ist, 1);
-    if (rd(ptr_wr, &wrp, 1) != ESP_OK || rd(ptr_rd, &rdp, 1) != ESP_OK) {
+    int samp = (s_src == SRC_MAX30102) ? 6 : 4;
+    int mask = (s_src == SRC_MAX30102) ? 0x1F : 0x0F;
+    if (rd(0x00, &ist, 1) != ESP_OK) {
+        s_i2c_fail++;
         return false;
     }
-    int mask = (s_src == SRC_MAX30102) ? 0x1F : 0x0F;
+    /* WR, OVF, RD are consecutive on both MAX30100 and MAX30102. */
+    if (rd(ptr_wr, ptrs, sizeof(ptrs)) != ESP_OK) {
+        s_i2c_fail++;
+        return false;
+    }
+    uint8_t wrp = ptrs[0];
+    uint8_t rdp = ptrs[2];
     int n = (int)((wrp - rdp) & mask);
+    /* Overflow or pointer wrap: drop the FIFO instead of reading garbage. */
+    if ((ist & 0x80) || n == mask) {
+        fifo_reset();
+        s_i2c_fail = 0;
+        return false;
+    }
     if (n <= 0) {
         return false;
     }
-    float last = 0;
-    bool ok = false;
-    int take = n > 4 ? 4 : n;
-    for (int i = 0; i < take; i++) {
-        uint8_t b[6];
-        size_t need = s_src == SRC_MAX30102 ? 6 : 4;
-        if (rd(fifo, b, need) != ESP_OK) {
-            break;
-        }
-        uint32_t ir;
-        if (s_src == SRC_MAX30102) {
-            ir = ((uint32_t)b[3] << 16 | (uint32_t)b[4] << 8 | b[5]) & 0x3FFFF;
-        } else {
-            ir = ((uint32_t)b[0] << 8) | b[1];
-        }
-        last = (float)ir;
-        ok = true;
+    int take = n > FIFO_TAKE ? FIFO_TAKE : n;
+    uint8_t b[FIFO_TAKE * 6];
+    if (rd(fifo, b, (size_t)(take * samp)) != ESP_OK) {
+        s_i2c_fail++;
+        fifo_reset();
+        return false;
     }
-    if (ok) {
-        *out = last;
+    s_i2c_fail = 0;
+    uint8_t *last = b + (take - 1) * samp;
+    uint32_t ir;
+    if (s_src == SRC_MAX30102) {
+        ir = ((uint32_t)last[3] << 16 | (uint32_t)last[4] << 8 | last[5]) & 0x3FFFF;
+    } else {
+        ir = ((uint32_t)last[0] << 8) | last[1];
     }
-    return ok;
+    *out = (float)ir;
+    return true;
 }
 
 static bool sample(float *out)
 {
-    if (s_src == SRC_ANALOG) {
-        return analog_read(out);
-    }
     if (s_src == SRC_MAX30100 || s_src == SRC_MAX30102) {
         return max_read_ir(out);
     }
@@ -262,7 +271,7 @@ static bool finger_ok(float x)
     if (s_src == SRC_MAX30100) {
         return x > 1500.0f;
     }
-    return s_lp > 120.0f && s_lp < 4000.0f && s_env > 10.0f;
+    return false;
 }
 
 static void show_wait(int left_s)
@@ -286,25 +295,24 @@ static void show_hold(int bpm, int left_s)
 }
 
 static void leds_on(void);
+static bool ensure_hw(void);
 
 static void finish(bool ok)
 {
     int bpm = ok ? bpm_from_rr() : 0;
     s_run = false;
-    s_st = ST_IDLE;
-    s_live_bpm = bpm;
+    s_st = ST_DONE;
     if (bpm >= MIN_BPM && bpm <= MAX_BPM) {
+        s_live_bpm = bpm;
         s_last_bpm = bpm;
         muse_state_set_caption("HR %d BPM", bpm);
         muse_state_make_happy();
         muse_voice_request_chirp();
         ESP_LOGI(TAG, "bpm %d from %d beats", bpm, s_rr_n);
     } else {
+        s_live_bpm = 0;
         muse_state_set_caption("HR\nNO PULSE");
         ESP_LOGW(TAG, "no pulse (%d beats src=%d)", s_rr_n, (int)s_src);
-    }
-    if (s_src == SRC_MAX30100 || s_src == SRC_MAX30102) {
-        wr(s_src == SRC_MAX30102 ? 0x09 : 0x06, 0x80);
     }
 }
 
@@ -335,80 +343,103 @@ static void leds_on(void)
     }
 }
 
+static void sensor_sleep(void)
+{
+    if (s_src == SRC_MAX30100 || s_src == SRC_MAX30102) {
+        wr(s_src == SRC_MAX30102 ? 0x09 : 0x06, 0x80);
+    }
+}
+
 static void hr_task(void *arg)
 {
     (void)arg;
-    int64_t next_cap = 0;
-    int64_t last_sample_us = 0;
     for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (!s_run) {
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-            last_sample_us = 0;
-            next_cap = 0;
             continue;
         }
-        float x = 0;
-        int64_t now = esp_timer_get_time();
-        bool got = sample(&x);
-        if (got) {
-            last_sample_us = now;
-            note_sample(x, now);
-            if (finger_ok(x)) {
-                if (s_st == ST_WAIT) {
-                    s_st = ST_HOLD;
-                    s_hold_us = now;
-                    s_rr_n = 0;
-                    s_beat_us = 0;
-                    s_live_bpm = 0;
-                    ESP_LOGI(TAG, "finger on  ir=%.0f", x);
-                }
-                s_finger_us = now;
-            }
-        } else if (s_src != SRC_ANALOG && last_sample_us &&
-                   now - last_sample_us > (int64_t)1000 * 1000) {
-            leds_on();
-            last_sample_us = now;
+        if (!ensure_hw()) {
+            s_run = false;
+            s_st = ST_IDLE;
+            muse_state_set_caption("HR\nNO SENSOR");
+            continue;
         }
+        leds_on();
+        s_i2c_fail = 0;
+        s_reinit_us = 0;
+        int64_t next_cap = 0;
+        while (s_run) {
+            float x = 0;
+            int64_t now = esp_timer_get_time();
+            bool got = sample(&x);
+            if (got) {
+                note_sample(x, now);
+                if (finger_ok(x)) {
+                    if (s_st == ST_WAIT) {
+                        s_st = ST_HOLD;
+                        s_hold_us = now;
+                        s_rr_n = 0;
+                        s_beat_us = 0;
+                        s_live_bpm = 0;
+                        ESP_LOGI(TAG, "finger on  ir=%.0f", x);
+                    }
+                    s_finger_us = now;
+                }
+            } else if (s_i2c_fail >= I2C_FAIL_REINIT) {
+                if (now - s_reinit_us > REINIT_US) {
+                    ESP_LOGW(TAG, "I2C recover fails=%d", s_i2c_fail);
+                    leds_on();
+                    s_reinit_us = now;
+                } else {
+                    fifo_reset();
+                }
+                s_i2c_fail = 0;
+            }
 
-        if (s_st == ST_WAIT) {
-            if (now - s_start_us > (int64_t)FINGER_WAIT_MS * 1000) {
-                finish(false);
-                continue;
-            }
-        } else if (s_st == ST_HOLD) {
-            int held_ms = (int)((now - s_hold_us) / 1000);
-            if (now - s_finger_us > (int64_t)FINGER_GONE_MS * 1000) {
-                /* Finger lifted: go back to waiting instead of aborting. */
-                s_st = ST_WAIT;
-                s_start_us = now;
-                s_rr_n = 0;
-                s_live_bpm = 0;
-                ESP_LOGI(TAG, "finger off, wait again");
-            } else if (s_rr_n >= MIN_BEATS && held_ms >= EARLY_MS) {
-                finish(true);
-                continue;
-            } else if (held_ms >= HOLD_MS) {
-                finish(s_rr_n >= MIN_BEATS);
-                continue;
-            }
-        }
-        if (s_run && now >= next_cap) {
-            next_cap = now + 400000;
             if (s_st == ST_WAIT) {
-                int left = (int)((s_start_us + (int64_t)FINGER_WAIT_MS * 1000 - now) / 1000000);
-                if (left < 1) {
-                    left = 1;
+                if (now - s_start_us > (int64_t)FINGER_WAIT_MS * 1000) {
+                    finish(false);
+                    break;
                 }
-                show_wait(left);
             } else if (s_st == ST_HOLD) {
-                int hold_left = (int)((s_hold_us + (int64_t)HOLD_MS * 1000 - now) / 1000000);
-                if (hold_left < 1) {
-                    hold_left = 1;
+                int held_ms = (int)((now - s_hold_us) / 1000);
+                if (now - s_finger_us > (int64_t)FINGER_GONE_MS * 1000) {
+                    s_st = ST_WAIT;
+                    s_start_us = now;
+                    s_rr_n = 0;
+                    s_live_bpm = 0;
+                    ESP_LOGI(TAG, "finger off, wait again");
+                } else if (s_rr_n >= MIN_BEATS && held_ms >= EARLY_MS) {
+                    finish(true);
+                    break;
+                } else if (held_ms >= HOLD_MS) {
+                    finish(s_rr_n >= MIN_BEATS);
+                    break;
                 }
-                show_hold(s_live_bpm, hold_left);
             }
+            if (s_run && now >= next_cap) {
+                next_cap = now + 400000;
+                if (s_st == ST_WAIT) {
+                    int left = (int)((s_start_us + (int64_t)FINGER_WAIT_MS * 1000 - now) / 1000000);
+                    if (left < 1) {
+                        left = 1;
+                    }
+                    show_wait(left);
+                } else if (s_st == ST_HOLD) {
+                    int hold_left = (int)((s_hold_us + (int64_t)HOLD_MS * 1000 - now) / 1000000);
+                    if (hold_left < 1) {
+                        hold_left = 1;
+                    }
+                    show_hold(s_live_bpm, hold_left);
+                }
+            }
+            vTaskDelay(pdMS_TO_TICKS(SAMPLE_MS));
         }
-        vTaskDelay(pdMS_TO_TICKS(SAMPLE_MS));
+        sensor_sleep();
+        if (s_last_bpm >= MIN_BPM && s_last_bpm <= MAX_BPM) {
+            muse_fit_note_hr(s_last_bpm);
+        }
+        s_st = ST_IDLE;
     }
 }
 
@@ -423,22 +454,6 @@ static esp_err_t init_max(uint8_t part)
     s_src = part == PART_MAX30102 ? SRC_MAX30102 : SRC_MAX30100;
     wr(s_src == SRC_MAX30102 ? 0x09 : 0x06, 0x80);
     ESP_LOGI(TAG, "Port B %s at 0x57", s_src == SRC_MAX30102 ? "MAX30102" : "MAX30100");
-    return ESP_OK;
-}
-
-static esp_err_t init_analog(void)
-{
-    adc_unit_t unit;
-    ESP_RETURN_ON_ERROR(adc_oneshot_io_to_channel(PORTB_SDA, &unit, &s_adc_ch), TAG, "adc io");
-    adc_oneshot_unit_init_cfg_t ucfg = { .unit_id = unit };
-    ESP_RETURN_ON_ERROR(adc_oneshot_new_unit(&ucfg, &s_adc), TAG, "adc unit");
-    adc_oneshot_chan_cfg_t ccfg = {
-        .bitwidth = ADC_BITWIDTH_12,
-        .atten = ADC_ATTEN_DB_12,
-    };
-    ESP_RETURN_ON_ERROR(adc_oneshot_config_channel(s_adc, s_adc_ch, &ccfg), TAG, "adc ch");
-    s_src = SRC_ANALOG;
-    ESP_LOGI(TAG, "Port B analog pulse on GPIO%d", (int)PORTB_SDA);
     return ESP_OK;
 }
 
@@ -460,7 +475,7 @@ static bool try_max(void)
     }
     bool ack = false;
     for (int i = 0; i < 4 && !ack; i++) {
-        ack = i2c_master_probe(s_bus, MAX3010X_ADDR, 100) == ESP_OK;
+        ack = i2c_master_probe(s_bus, MAX3010X_ADDR, 80) == ESP_OK;
         if (!ack) {
             vTaskDelay(pdMS_TO_TICKS(20));
         }
@@ -501,11 +516,19 @@ static bool ensure_hw(void)
     if (try_max()) {
         return true;
     }
-    return init_analog() == ESP_OK;
+    vTaskDelay(pdMS_TO_TICKS(40));
+    if (try_max()) {
+        return true;
+    }
+    /* Do not claim GPIO8 as ADC. Port B SDA is the MAX3010x bus; analog
+     * fallback fought the sensor and froze HR. */
+    ESP_LOGW(TAG, "no MAX3010x on Port B");
+    return false;
 }
 
 static void begin_run(void)
 {
+    muse_fit_solo(MUSE_SOLO_HR);
     muse_state_set_asleep(false);
     muse_state_poke();
     det_reset();
@@ -513,16 +536,15 @@ static void begin_run(void)
     s_start_us = esp_timer_get_time();
     s_finger_us = s_start_us;
     s_st = ST_WAIT;
-    leds_on();
     s_run = true;
-    xTaskNotifyGive(s_task);
     show_wait(FINGER_WAIT_MS / 1000);
+    xTaskNotifyGive(s_task);
 }
 
 esp_err_t muse_hr_init(void)
 {
-    /* Hardware is opened on first HR press. Touching I2C at boot breaks the
-     * CoreS3 expander and the screen never starts. */
+    /* Hardware is opened on first HR press, on the HR task. Touching I2C
+     * from LVGL or at boot breaks the CoreS3 expander. */
     if (!s_mu) {
         s_mu = xSemaphoreCreateMutex();
         if (!s_mu) {
@@ -532,8 +554,8 @@ esp_err_t muse_hr_init(void)
     if (s_task) {
         return ESP_OK;
     }
-    if (xTaskCreatePinnedToCore(hr_task, "hr", 4096, NULL, MUSE_UI_PRIORITY - 1,
-                                &s_task, MUSE_UI_CORE ? 0 : 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(hr_task, "hr", 6144, NULL, MUSE_UI_PRIORITY, &s_task,
+                                MUSE_UI_CORE) != pdPASS) {
         ESP_LOGE(TAG, "HR task");
         s_task = NULL;
         return ESP_ERR_NO_MEM;
@@ -544,9 +566,8 @@ esp_err_t muse_hr_init(void)
 void muse_hr_stop(void)
 {
     s_run = false;
-    s_st = ST_IDLE;
-    if (s_src == SRC_MAX30100 || s_src == SRC_MAX30102) {
-        wr(s_src == SRC_MAX30102 ? 0x09 : 0x06, 0x80);
+    if (s_st != ST_DONE) {
+        s_st = ST_IDLE;
     }
 }
 
@@ -560,10 +581,6 @@ void muse_hr_begin(void)
         return;
     }
     if (s_run) {
-        return;
-    }
-    if (!ensure_hw()) {
-        muse_state_set_caption("HR\nNO SENSOR");
         return;
     }
     begin_run();
@@ -581,10 +598,6 @@ void muse_hr_start(void)
     if (s_run) {
         muse_hr_stop();
         muse_state_set_caption("HR\nCANCELED");
-        return;
-    }
-    if (!ensure_hw()) {
-        muse_state_set_caption("HR\nNO SENSOR");
         return;
     }
     begin_run();

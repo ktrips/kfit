@@ -28,9 +28,6 @@
 #include "muse_audio.h"
 #include "muse_fit.h"
 #include "muse_state.h"
-#if CONFIG_MUSE_BOARD_M5STACK_CORES3
-#include "muse_squat.h"
-#endif
 
 static const char *TAG = "muse_timer";
 
@@ -91,7 +88,7 @@ static void finish(void)
     }
     s_done_until_us = esp_timer_get_time() + DONE_HOLD_US;
     s_last_shown = -1;
-    muse_fit_note_timer(s_name);
+    muse_fit_note_timer_s(s_name, s_total_s);
     show_done();
     muse_state_cheer();
     muse_audio_fanfare_async();
@@ -156,14 +153,7 @@ void muse_timer_start(int secs, const char *name)
         ESP_LOGW(TAG, "timer unavailable");
         return;
     }
-#if CONFIG_MUSE_BOARD_M5STACK_CORES3
-    if (muse_squat_active()) {
-        muse_squat_set_active(false);
-    }
-    if (muse_steps_active()) {
-        muse_steps_set_active(false);
-    }
-#endif
+    muse_fit_solo(MUSE_SOLO_TIMER);
     strlcpy(s_name, name, sizeof(s_name));
     s_end_us = esp_timer_get_time() + (int64_t)secs * 1000000;
     s_remain_us = (int64_t)secs * 1000000;

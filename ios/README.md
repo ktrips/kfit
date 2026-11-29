@@ -324,7 +324,7 @@ pod 'GoogleSignIn'
 
 ## Version
 
-Current version: **1.2** (build 2, 2026-07-29)
+Current version: **1.2** (build 20, 2026-11-29, TestFlight)
 
 ## License
 

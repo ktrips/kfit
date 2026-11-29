@@ -47,3 +47,6 @@ void muse_steps_exit_reset(void);
 bool muse_steps_active(void);
 bool muse_steps_paused(void);
 int muse_steps_count(void);
+/* Pause BMI270 I2C so camera SCCB / touch can use I2C1. Nested, sleep-safe. */
+void muse_imu_bus_hold(bool hold);
+bool muse_imu_bus_held(void);

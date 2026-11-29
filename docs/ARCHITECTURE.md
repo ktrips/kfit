@@ -1,8 +1,8 @@
 # Fitingo アーキテクチャ
 
-Fitingo（リポジトリ名 `kfit`）は、運動・食事・マインド・学習の習慣化アプリです。iOS アプリを中心に、Apple Watch・ウィジェット・共有拡張・Web 版が **Firebase（Firestore + Cloud Functions + Hosting）** を共通の土台として連携します。M5Stack CoreS3 を使ったアクセサリー **FitinGO デバイス**（設計中）も、iOS アプリをゲートウェイとしてこの構成に加わります（1.2）。
+Fitingo（リポジトリ名 `kfit`）は、運動・食事・マインド・学習の習慣化アプリです。iOS アプリを中心に、Apple Watch・ウィジェット・共有拡張・Web 版が **Firebase（Firestore + Cloud Functions + Hosting）** を共通の土台として連携します。M5Stack CoreS3 を使ったアクセサリー **Fitin**（ファームウェアは `m5stack/`）も、iOS アプリをゲートウェイとしてこの構成に加わります。
 
-> 本書はソースコードの実装を基に記述しています。ファイル名・関数名は 2026-09 時点のものです。
+> 本書はソースコードの実装を基に記述しています。ファイル名・関数名は 2026-11 時点のものです。 Web は Firebase Hosting（https://kfitapp.web.app）、iOS は TestFlight **1.2 (Build 20)** で配布しています。
 
 ---
 
@@ -323,7 +323,7 @@ Web は「手動入力が中心」で、モーション検知・HealthKit・Watc
 | Web | `cd web && npm run build` → `firebase deploy --only hosting` |
 | Cloud Functions | `firebase deploy --only functions` |
 | Firestore ルール | `firebase deploy --only firestore:rules` |
-| iOS | `xcodegen generate`（`project.yml`）→ `pod install` → Xcode / `xcodebuild`。TestFlight へは Archive 時にビルド番号を自動加算 |
+| iOS | `./bump_version.sh` → `xcodegen generate` → `pod install` → Archive。TestFlight へは Archive 時にもビルド番号を自動加算。現行は 1.2 (Build 20) |
 
 Xcode プロジェクトは `ios/project.yml`（XcodeGen）から生成され、CocoaPods（Firebase Core/Auth/Firestore/Functions、GoogleSignIn、AdMob）を使います。
 

@@ -86,14 +86,14 @@ Fitingo の相棒キャラ **Fitin（フィッティン）** を、M5Stack CoreS
 
 | ボタン | 操作 |
 |---|---|
-| **Steps** | タップで開始。ポケットに入れても止まらず、スリープ中も計測が続く。一時停止は画面を約2.5秒長押しして足マークを出し、その足を約2秒長押し。止まっているときに長押しで終了し、その回の歩数を今日の合計へ加算（10歩=1点）。結果は画面に残り、Health 診断でも使う |
+| **Steps** | タップで開始。ポケットに入れても止まらず、スリープ中も計測が続く。一時停止は画面を約2.5秒長押しして足マークを出し、その足を約2秒長押し。止まっているときに長押しで終了し、その回の歩数を今日の合計へ加算（10歩=1点）。距離（歩幅 0.75 m）と活動カロリーも出し、その日の合計を `FITIN.CSV` に書く |
 | **Squats** | 胸元で持つ。タップ開始/一時停止、長押しでゼロ。20回で完了 |
 | **HR** | Sensors で HR Sensor が On のとき。Port B に指を乗せて BPM を表示 |
 | **Timers** | タップして Mindful 1分 / Stretch 3分 / Yoga 5分 |
 | **Camera** | Sensors で Camera が On のとき。ファインダー → 画面タップで 3・2・1 → 撮影 |
 | **Health** | 顔写真（Camera On）→ 心拍（HR On）→ Muse が Good / So so / Bad と対応策 |
 
-SETTING の **Sensors**（Bluetooth の下）で Camera / HR sensor / Sound を切り替えます。詳細な操作・配線・ビルドは [m5stack/README.md](m5stack/README.md)。ベースは Meta の muse-gadget-sdk。トークンはデバイスの NVS だけに入れ、GitHub には置きません。
+SETTING の **Sensors**（Bluetooth の下）で Camera / HR sensor / Sound を切り替えます。歩数・距離・活動カロリー・スクワット・平均心拍・タイマー時間・当日点・累計点は底面の microSD の `FITIN.CSV` に、その日の行を更新する形で残します。詳細な操作・配線・ビルドは [m5stack/README.md](m5stack/README.md)。ベースは Meta の muse-gadget-sdk。トークンはデバイスの NVS だけに入れ、GitHub には置きません。
 
 ---
 
@@ -357,6 +357,15 @@ leaderboards/{weekId}/entries/
 
 ## 🎮 最近の主なアップデート
 
+### 2026-11-29
+- ✅ **Web を Firebase Hosting に再デプロイ**（https://kfitapp.web.app / https://fit.ktrips.net）
+- ✅ **iOS 1.2 (Build 20) を TestFlight へ配布**: Watch アプリ同梱のまま App Store Connect へアップロードし、処理完了（VALID）
+- ✅ **ホームの今週の到達度**: Weekly Points を大きく表示し、Monthly 合計を Total の左隣に。過去の週・月の到達度平均も確実に計算して表示
+- ✅ **時間帯別タスクの完了判定**: Duolingo など同じ種類の活動を、時間帯ごとに1つずつ完了扱いに変更
+- ✅ **起動直後の AdMob 音声をミュート**: アプリ全体の音声セッションを先にミュートして広告音が鳴らないように
+- ✅ **ROUTIN/GOAL のトレーニング動画ローテーションから腹筋を除外**（専用 MP4 がない種目）
+- ✅ **Fitin（M5Stack CoreS3）**: 心拍・カメラ・Sensors 設定と操作手順を README / `m5stack/` に追加
+
 ### 2026-10-10
 - ✅ **パフォーマンス改善（iOS）**: ROUTIN のトレーニング動画が切り替わるたびに `DashboardView` 全体が再計算され、他タブ表示中も裏で動画再生・切り替えが続いていたのを修正（番号を動画部品内に移し、非表示中は停止、間隔を 9 秒に）。内容が変わらない進捗の Firestore 書き込みを省略
 - ✅ **スパイラルが反映されない・引っ張って更新が終わらない不具合を修正（iOS）**: 進捗の保存（`TimeSlotManager.saveTodayProgress`）がサーバーの書き込み確認を上限なしで待ち、確認後にだけスパイラル再計算の通知を出していたため、電波が弱いと更新が終わらず反映もされなかった。通知を先に出し、保存の確認待ちは最大 8 秒に（書き込みは端末内に保持して接続時に送信）。引っ張って更新は Firestore の取得を並行・上限付きにし、最後にスパイラルの再計算と日次到達度の保存を行う
@@ -511,9 +520,14 @@ firebase deploy --only functions
 
 ### iOS TestFlight
 ```bash
-# Xcode: Product → Archive
-# Distribute App → App Store Connect
+cd ios
+./bump_version.sh          # Build 番号を +1（project.yml と Info.plist を同時更新）
+xcodegen generate && pod install
+# Xcode: Product → Archive → Distribute App → App Store Connect
+# または xcodebuild archive / -exportArchive のあと altool --upload-app
 ```
+
+現行の TestFlight: **1.2 (Build 20)**（2026-11-29 アップロード、処理完了）
 
 ---
 

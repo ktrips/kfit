@@ -21,8 +21,8 @@
 #include "esp_err.h"
 
 /*
- * CoreS3 Port B heart-rate: MAX30100/MAX30102 (I2C on G8/G9) or an analog
- * pulse sensor on G8. Press HR, keep a finger on the sensor until BPM.
+ * CoreS3 Port B heart-rate: MAX30100/MAX30102 on Grove I2C (G8/G9).
+ * Press HR, keep a finger on the sensor until BPM.
  */
 
 esp_err_t muse_hr_init(void);

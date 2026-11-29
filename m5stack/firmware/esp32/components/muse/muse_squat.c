@@ -69,22 +69,27 @@ static const char *TAG = "muse_squat";
 #define HIGH_MAX_MS 700
 #define STEP_ARM_MS 400
 #define IMU_MS 20
-#define I2C_MS 20
+#define I2C_MS 40
 #define RESYNC_MS 2000
 #define RECOVER_MS 400
+#define MISS_KICK 8
+#define STALL_US 400000
 
 #include "boards/bmi270_config.inl"
 
 typedef enum { RUN_OFF = 0, RUN_ON, RUN_PAUSE } run_t;
 
+static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
 static bool s_ok;
+static int s_kick_fail;
 static bool s_imu_on;
 static volatile bool s_imu_run;
 static TaskHandle_t s_imu_task;
 static int s_i2c_miss;
 static int64_t s_last_sample_us;
 static int64_t s_recover_us;
+static volatile int s_bus_hold;
 
 static run_t s_squat_mode;
 static bool s_squat_done;
@@ -112,6 +117,7 @@ static int64_t s_high_us;
 static enum { CAP_NONE = 0, CAP_SQUAT, CAP_STEPS } s_caption_src;
 
 static esp_err_t accel_on(bool on);
+static esp_err_t upload_config(void);
 
 static esp_err_t wr(uint8_t reg, uint8_t val)
 {
@@ -145,6 +151,27 @@ static esp_err_t add_dev(i2c_master_bus_handle_t bus, uint8_t addr)
     return i2c_master_bus_add_device(bus, &cfg, &s_dev);
 }
 
+static void imu_bus_recover(void)
+{
+    if (!s_bus) {
+        return;
+    }
+    /* A timed-out PMU/touch/SCCB transfer leaves I2C1 wedged; BMI270 then
+     * NACKs forever until the bus is reset. */
+    (void)i2c_master_bus_reset(s_bus);
+    vTaskDelay(pdMS_TO_TICKS(2));
+}
+
+static esp_err_t imu_reinit(void)
+{
+    ESP_RETURN_ON_ERROR(wr(REG_CMD, CMD_SOFT_RESET), TAG, "reset");
+    vTaskDelay(pdMS_TO_TICKS(30));
+    ESP_RETURN_ON_ERROR(wr(REG_PWR_CONF, 0x00), TAG, "pwr_conf");
+    vTaskDelay(pdMS_TO_TICKS(1));
+    ESP_RETURN_ON_ERROR(upload_config(), TAG, "config");
+    return accel_on(true);
+}
+
 /* Re-enable the accelerometer without dropping the session. */
 static bool imu_kick(void)
 {
@@ -153,9 +180,20 @@ static bool imu_kick(void)
         return s_imu_on;
     }
     s_recover_us = now;
-    if (accel_on(true) == ESP_OK) {
+    esp_err_t err = accel_on(true);
+    if (err != ESP_OK) {
+        imu_bus_recover();
+        err = accel_on(true);
+    }
+    if (err != ESP_OK && ++s_kick_fail >= 3) {
+        s_kick_fail = 0;
+        ESP_LOGW(TAG, "BMI270 full reinit");
+        err = imu_reinit();
+    }
+    if (err == ESP_OK) {
         s_imu_on = true;
         s_i2c_miss = 0;
+        s_kick_fail = 0;
         return true;
     }
     ESP_LOGW(TAG, "accelerometer retry failed");
@@ -229,7 +267,7 @@ static void show_status(void)
         return;
     }
     if (s_step_mode == RUN_ON) {
-        muse_state_set_caption("STEPS %d", s_steps);
+        muse_state_set_caption("STEPS %d\n%um", s_steps, (unsigned)muse_fit_distance_m(s_steps));
         return;
     }
     if (s_squat_done) {
@@ -241,7 +279,8 @@ static void show_status(void)
         return;
     }
     if (s_caption_src == CAP_STEPS && s_step_mode == RUN_PAUSE) {
-        muse_state_set_caption("STEPS %d\nPAUSED", s_steps);
+        muse_state_set_caption("STEPS %d  %um\nPAUSED", s_steps,
+                               (unsigned)muse_fit_distance_m(s_steps));
         return;
     }
     if (s_squat_mode == RUN_PAUSE) {
@@ -249,7 +288,8 @@ static void show_status(void)
         return;
     }
     if (s_step_mode == RUN_PAUSE) {
-        muse_state_set_caption("STEPS %d\nPAUSED", s_steps);
+        muse_state_set_caption("STEPS %d  %um\nPAUSED", s_steps,
+                               (unsigned)muse_fit_distance_m(s_steps));
         return;
     }
 }
@@ -258,7 +298,14 @@ static void sync_imu(void)
 {
     bool need = s_squat_mode == RUN_ON || s_step_mode == RUN_ON;
     if (need) {
-        if (s_imu_run && s_imu_on) {
+        if (s_imu_run) {
+            /* Keep gravity / step filters across a bus retry. */
+            if (!s_imu_on) {
+                imu_kick();
+            }
+            if (s_imu_task) {
+                xTaskNotifyGive(s_imu_task);
+            }
             return;
         }
         s_have_g = false;
@@ -304,14 +351,32 @@ static void note_step(int64_t now)
     }
 }
 
+void muse_imu_bus_hold(bool hold)
+{
+    if (hold) {
+        s_bus_hold++;
+        vTaskDelay(pdMS_TO_TICKS(40));
+    } else if (s_bus_hold > 0) {
+        s_bus_hold--;
+    }
+}
+
+bool muse_imu_bus_held(void)
+{
+    return s_bus_hold > 0;
+}
+
 static void on_sample(void)
 {
+    if (s_bus_hold) {
+        return;
+    }
     if (s_squat_mode != RUN_ON && s_step_mode != RUN_ON) {
         return;
     }
     float ax, ay, az;
     if (!read_g(&ax, &ay, &az)) {
-        if (++s_i2c_miss >= 5) {
+        if (++s_i2c_miss >= MISS_KICK) {
             s_i2c_miss = 0;
             imu_kick();
             ESP_LOGW(TAG, "BMI270 recovered after missed samples");
@@ -457,9 +522,17 @@ static void imu_task(void *arg)
             next = esp_timer_get_time();
             continue;
         }
+        if (s_bus_hold) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+            next = esp_timer_get_time();
+            continue;
+        }
         on_sample();
-        if ((s_step_mode == RUN_ON || s_squat_mode == RUN_ON) && !s_imu_on) {
-            imu_kick();
+        if ((s_step_mode == RUN_ON || s_squat_mode == RUN_ON) && !s_bus_hold) {
+            int64_t now = esp_timer_get_time();
+            if (!s_imu_on || !s_last_sample_us || now - s_last_sample_us > STALL_US) {
+                imu_kick();
+            }
         }
         next += (int64_t)SAMPLE_US;
         int64_t now = esp_timer_get_time();
@@ -468,17 +541,18 @@ static void imu_task(void *arg)
             wait_ms = IMU_MS;
             next = now + (int64_t)SAMPLE_US;
         }
-        if (wait_ms > 0) {
-            vTaskDelay(pdMS_TO_TICKS(wait_ms));
-        } else {
-            next = now;
-            taskYIELD();
+        /* Never busy-spin: a timed-out I2C read used to starve HR/camera on core 0. */
+        if (wait_ms < 1) {
+            wait_ms = 1;
+            next = now + (int64_t)SAMPLE_US;
         }
+        vTaskDelay(pdMS_TO_TICKS(wait_ms));
     }
 }
 
 static esp_err_t init_bmi270(i2c_master_bus_handle_t bus)
 {
+    s_bus = bus;
     uint8_t addr = BMI270_ADDR;
     if (i2c_master_probe(bus, addr, 50) != ESP_OK) {
         addr = BMI270_ADDR_ALT;
@@ -510,7 +584,7 @@ esp_err_t muse_squat_init(i2c_master_bus_handle_t bus)
     if (err != ESP_OK) {
         return err;
     }
-    if (xTaskCreatePinnedToCore(imu_task, "bmi270", 4096, NULL, MUSE_UI_PRIORITY + 2,
+    if (xTaskCreatePinnedToCore(imu_task, "bmi270", 5120, NULL, MUSE_UI_PRIORITY + 1,
                                 &s_imu_task, MUSE_UI_CORE ? 0 : 1) != pdPASS) {
         ESP_LOGE(TAG, "IMU task");
         return ESP_ERR_NO_MEM;
@@ -529,10 +603,7 @@ static void squat_run(void)
     if (!s_ok) {
         return;
     }
-    muse_timer_stop();
-    if (s_step_mode == RUN_ON) {
-        s_step_mode = RUN_PAUSE;
-    }
+    muse_fit_solo(MUSE_SOLO_SQUAT);
     if (s_squat_done || s_squat_mode == RUN_OFF) {
         s_active_us = 0;
         s_buzzed = 0;
@@ -650,10 +721,7 @@ static void steps_run(void)
     if (!s_ok) {
         return;
     }
-    muse_timer_stop();
-    if (s_squat_mode == RUN_ON) {
-        s_squat_mode = RUN_PAUSE;
-    }
+    muse_fit_solo(MUSE_SOLO_STEPS);
     s_step_mode = RUN_ON;
     s_caption_src = CAP_STEPS;
     s_step_high = false;
@@ -712,8 +780,8 @@ void muse_steps_exit_reset(void)
         muse_fit_note_steps(n);
         muse_fit_today_t t;
         muse_fit_today(&t);
-        int pts = n / 10;
-        muse_state_set_caption("STEPS +%d\n+%d  TODAY %d", n, pts, (int)t.steps);
+        muse_state_set_caption("+%d  %um\nTODAY %um  %ukcal", n, (unsigned)muse_fit_distance_m(n),
+                               (unsigned)t.distance_m, (unsigned)t.kcal);
         return;
     }
     if (muse_state_mode(NULL) == MUSE_MODE_IDLE) {

@@ -20,6 +20,9 @@
 
 /* CoreS3 front camera: live preview, tap for 3-2-1, then snap to Muse. */
 
+/* Detect GC0308 on I2C1 before IMU/LVGL start. Safe to call more than once. */
+void muse_cam_early_init(void);
+
 /* GO Camera button: start a preview, or start the 3-2-1 countdown if one is up. */
 void muse_cam_toggle(void);
 /* True while the live finder or countdown is on the face (a tap starts 3-2-1). */

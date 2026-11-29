@@ -41,10 +41,17 @@ files=(
   esp32/components/muse/muse_fit.h
   esp32/components/muse/muse_hr.c
   esp32/components/muse/muse_hr.h
+  esp32/components/muse/muse_input.c
+  esp32/components/muse/muse_pmu.c
+  esp32/components/muse/muse_pmu.h
+  esp32/components/muse/muse_sd.c
+  esp32/components/muse/muse_sd.h
   esp32/components/muse/muse_squat.c
   esp32/components/muse/muse_squat.h
   esp32/components/muse/muse_timer.c
   esp32/components/muse/muse_timer.h
+  esp32/components/muse/muse_weather.c
+  esp32/components/muse/muse_weather.h
 )
 
 for f in "${files[@]}"; do

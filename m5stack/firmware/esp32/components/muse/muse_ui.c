@@ -58,6 +58,7 @@
 #include "muse_cam.h"
 #include "muse_hr.h"
 #include "muse_squat.h"
+#include "muse_weather.h"
 #endif
 #include "muse_timer.h"
 
@@ -137,10 +138,13 @@ static lv_obj_t *s_cover;
 #if CONFIG_MUSE_BOARD_M5STACK_CORES3
 static lv_obj_t *s_walk_lock;
 static lv_obj_t *s_walk_pause;
-static int64_t s_walk_lock_down_us;
 static int64_t s_walk_pause_down_us;
-static bool s_walk_armed;
 static lv_obj_t *s_face_mark[4];
+static lv_obj_t *s_dash;
+static lv_obj_t *s_dash_health;
+static lv_obj_t *s_dash_steps;
+static lv_obj_t *s_dash_kcal;
+static lv_obj_t *s_dash_wx;
 static lv_obj_t *s_count_ov;
 static int s_count_digit;
 static lv_obj_t *s_share;
@@ -971,9 +975,9 @@ static void build_face_marks(lv_obj_t *face)
     s_face_mark[FACE_MARK_CAM] = make_face_mark(face, FACE_MARK_CAM, 0x80bfff, on_face_cam, NULL);
     s_face_mark[FACE_MARK_CLOCK] = make_face_mark(face, FACE_MARK_CLOCK, 0xffd060, on_face_clock, NULL);
     s_face_mark[FACE_MARK_HEART] = make_face_mark(face, FACE_MARK_HEART, 0xff8fb8, on_face_heart, NULL);
-    /* Just under the header so Muse/Fitin, H-points, Wi-Fi and battery stay clear. */
-    lv_obj_align(s_face_mark[FACE_MARK_FOOT], LV_ALIGN_TOP_LEFT, 2, 26);
-    lv_obj_align(s_face_mark[FACE_MARK_CAM], LV_ALIGN_TOP_RIGHT, -2, 26);
+    /* Under the header and the today strip. */
+    lv_obj_align(s_face_mark[FACE_MARK_FOOT], LV_ALIGN_TOP_LEFT, 2, 54);
+    lv_obj_align(s_face_mark[FACE_MARK_CAM], LV_ALIGN_TOP_RIGHT, -2, 54);
     lv_obj_align(s_face_mark[FACE_MARK_CLOCK], LV_ALIGN_BOTTOM_LEFT, 2, -2);
     lv_obj_align(s_face_mark[FACE_MARK_HEART], LV_ALIGN_BOTTOM_RIGHT, -2, -2);
     if (!muse_settings_camera_on()) {
@@ -1008,6 +1012,70 @@ static void update_face_marks(void)
         lv_obj_set_style_border_opa(s_face_mark[i], on[i] ? LV_OPA_COVER : LV_OPA_40, 0);
         lv_obj_invalidate(s_face_mark[i]);
     }
+}
+
+static void set_lbl(lv_obj_t *lbl, const char *txt, uint32_t color)
+{
+    if (!lbl) {
+        return;
+    }
+    if (strcmp(txt, lv_label_get_text(lbl)) != 0) {
+        lv_label_set_text(lbl, txt);
+    }
+    lv_obj_set_style_text_color(lbl, lv_color_hex(color), 0);
+}
+
+static void update_today_dash(void)
+{
+    if (!s_dash) {
+        return;
+    }
+    muse_fit_today_t t;
+    muse_fit_today(&t);
+    int steps = (int)t.steps;
+    if (muse_steps_active() || muse_steps_paused()) {
+        steps += muse_steps_count();
+    }
+    if (steps < 0) {
+        steps = 0;
+    }
+    uint32_t kcal = muse_fit_walk_kcal(steps);
+    const char *eng = muse_fit_grade();
+    uint32_t gcol = eng[0] == 'G' ? 0x7ee081 : (eng[0] == 'S' ? 0xffd060 : 0xff8fb8);
+    char buf[24];
+    set_lbl(s_dash_health, eng, gcol);
+    snprintf(buf, sizeof(buf), "%d歩", steps);
+    set_lbl(s_dash_steps, buf, COLOR_LIT);
+    snprintf(buf, sizeof(buf), "%ukcal", (unsigned)kcal);
+    set_lbl(s_dash_kcal, buf, COLOR_LIT);
+    muse_weather_line(buf, sizeof(buf));
+    set_lbl(s_dash_wx, buf, 0x80bfff);
+}
+
+static void build_today_dash(lv_obj_t *parent)
+{
+    const lv_font_t *font =
+#if CONFIG_MUSE_CJK_FONT
+        caption_font_jp();
+#else
+        FONT_COMPACT;
+#endif
+    s_dash = lv_obj_create(parent);
+    lv_obj_remove_style_all(s_dash);
+    lv_obj_set_size(s_dash, s_w - 8, 22);
+    lv_obj_set_flex_flow(s_dash, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_dash, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(s_dash, 4, 0);
+    lv_obj_set_style_bg_color(s_dash, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_dash, LV_OPA_70, 0);
+    lv_obj_set_style_radius(s_dash, 8, 0);
+    lv_obj_remove_flag(s_dash, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_align(s_dash, LV_ALIGN_TOP_MID, 0, 30);
+    s_dash_health = make_label(s_dash, font, 0x7ee081);
+    s_dash_steps = make_label(s_dash, font, COLOR_LIT);
+    s_dash_kcal = make_label(s_dash, font, COLOR_LIT);
+    s_dash_wx = make_label(s_dash, font, 0x80bfff);
+    update_today_dash();
 }
 #endif
 
@@ -1507,13 +1575,22 @@ static void build_screen(void)
     /* BLE stays off the header; update_chrome still writes this label. */
     s_ble_icon = make_label(face, &lv_font_montserrat_14, COLOR_DIM);
     lv_obj_add_flag(s_ble_icon, LV_OBJ_FLAG_HIDDEN);
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+    build_today_dash(hdr_parent);
+#endif
 
     /* The compact layout leaves the state to the avatar and the caption,
      * unless the screen is tall enough to fit it in small type above Muse. */
     s_state_lbl = make_label(face, s_small && !s_large_type ? &lv_font_unscii_8 : &lv_font_unscii_16, 0xffffff);
     lv_obj_set_style_text_letter_space(s_state_lbl, s_small && !s_large_type ? 1 : 2, 0);
     lv_obj_align(s_state_lbl, LV_ALIGN_TOP_MID, 0, muse_board->rim_controls ? 64 : s_large_type ? 24 : s_small ? 22 : 40 + s_dy);
-    lv_obj_set_flag(s_state_lbl, LV_OBJ_FLAG_HIDDEN, s_small && !s_tall && s_h < 200);
+    lv_obj_set_flag(s_state_lbl, LV_OBJ_FLAG_HIDDEN,
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+                   true
+#else
+                   s_small && !s_tall && s_h < 200
+#endif
+    );
 
     /* This gadget's own name, dim under the state while it's unpaired: with
      * more than one on the bench, the screen says which one to pick in the
@@ -1530,7 +1607,13 @@ static void build_screen(void)
     }
     /* Same rule as the state label: a square 128 px screen centres Muse over
      * these rows, so there's nowhere to put this without covering the face. */
-    lv_obj_set_flag(s_name_lbl, LV_OBJ_FLAG_HIDDEN, s_small && !s_tall && s_h < 200);
+    lv_obj_set_flag(s_name_lbl, LV_OBJ_FLAG_HIDDEN,
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+                   true
+#else
+                   s_small && !s_tall && s_h < 200
+#endif
+    );
 
     s_caption_lbl = make_label(face, font_pick(caption_font(), &lv_font_unscii_8), COLOR_CAPTION);
     if (s_small) {
@@ -1590,44 +1673,19 @@ static void build_screen(void)
 
 
 #if CONFIG_MUSE_BOARD_M5STACK_CORES3
-#define WALK_ARM_US 2500000
 #define WALK_PAUSE_US 2000000
-
-/* Pocket fabric presses the screen for seconds. The pause chip stays hidden
- * until a deliberate 2.5 s hold on the lock overlay (same as wake). */
-static void arm_walk_pause(void)
-{
-    s_walk_armed = true;
-    if (s_walk_pause && muse_steps_active() && !muse_state_asleep()) {
-        lv_obj_remove_flag(s_walk_pause, LV_OBJ_FLAG_HIDDEN);
-    }
-}
 
 static void on_walk_lock(lv_event_t *e)
 {
-    lv_event_code_t code = lv_event_get_code(e);
-    if (code == LV_EVENT_PRESSED) {
-        s_walk_lock_down_us = esp_timer_get_time();
-        return;
-    }
-    if (code == LV_EVENT_PRESSING) {
-        if (!s_walk_armed && s_walk_lock_down_us &&
-            esp_timer_get_time() - s_walk_lock_down_us >= WALK_ARM_US) {
-            arm_walk_pause();
-        }
-        return;
-    }
-    if (code == LV_EVENT_PRESS_LOST || code == LV_EVENT_RELEASED) {
-        s_walk_lock_down_us = 0;
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED && muse_state_asleep()) {
+        muse_state_set_asleep(false);
+        muse_state_poke();
     }
 }
 
 static void on_walk_pause(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
-    if (!s_walk_armed) {
-        return;
-    }
     if (code == LV_EVENT_PRESSED) {
         s_walk_pause_down_us = esp_timer_get_time();
         return;
@@ -1643,7 +1701,6 @@ static void on_walk_pause(lv_event_t *e)
     s_walk_pause_down_us = 0;
     if (down && esp_timer_get_time() - down >= WALK_PAUSE_US) {
         muse_steps_set_active(false);
-        s_walk_armed = false;
     }
 }
 
@@ -1655,13 +1712,11 @@ static void update_walk_lock(void)
     bool on = muse_steps_active();
     bool asleep = muse_state_asleep();
     if (!on) {
-        s_walk_armed = false;
-        s_walk_lock_down_us = 0;
         s_walk_pause_down_us = 0;
     }
-    lv_obj_set_flag(s_walk_lock, LV_OBJ_FLAG_HIDDEN, !on);
+    lv_obj_set_flag(s_walk_lock, LV_OBJ_FLAG_HIDDEN, !on || asleep);
     if (s_walk_pause) {
-        lv_obj_set_flag(s_walk_pause, LV_OBJ_FLAG_HIDDEN, !on || asleep || !s_walk_armed);
+        lv_obj_set_flag(s_walk_pause, LV_OBJ_FLAG_HIDDEN, !on || asleep);
     }
     if (s_tv && on && lv_obj_has_flag(s_tv, LV_OBJ_FLAG_SCROLLABLE)) {
         lv_obj_remove_flag(s_tv, LV_OBJ_FLAG_SCROLLABLE);
@@ -1673,24 +1728,14 @@ static void on_cover_event(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
 #if CONFIG_MUSE_BOARD_M5STACK_CORES3
-    /* Pocket walking: ignore brief taps. A long hold only wakes, never pauses. */
-    if (muse_steps_active()) {
+    /* Walking: a press wakes the lock screen. Pause is a long hold after wake. */
+    if (muse_steps_active() && muse_state_asleep()) {
         if (code == LV_EVENT_PRESSED) {
-            s_walk_lock_down_us = esp_timer_get_time();
-            return;
-        }
-        if (code == LV_EVENT_PRESS_LOST) {
-            s_walk_lock_down_us = 0;
-            return;
-        }
-        if (code == LV_EVENT_RELEASED) {
-            int64_t down = s_walk_lock_down_us;
-            s_walk_lock_down_us = 0;
-            if (muse_state_asleep() && down && esp_timer_get_time() - down >= WALK_ARM_US) {
-                muse_state_set_asleep(false);
-                lv_obj_add_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
-                arm_walk_pause();
-            }
+            muse_state_set_asleep(false);
+            muse_state_poke();
+            lv_obj_set_style_bg_opa(s_cover, LV_OPA_TRANSP, 0);
+        } else {
+            lv_obj_add_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
         }
         return;
     }
@@ -1699,6 +1744,7 @@ static void on_cover_event(lv_event_t *e)
         /* Wake on touch; keep the (now clear) cover until release so the tap
          * doesn't land on whatever is underneath. */
         muse_state_set_asleep(false);
+        muse_state_poke();
         lv_obj_set_style_bg_opa(s_cover, LV_OPA_TRANSP, 0);
     } else if (!muse_state_asleep()) {
         lv_obj_add_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
@@ -2001,12 +2047,19 @@ static bool update_sleep(void)
         }
         lv_obj_set_style_bg_opa(s_cover, LV_OPA_COVER, 0);
         lv_obj_remove_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_cover);
         if (s_header) {
             lv_obj_add_flag(s_header, LV_OBJ_FLAG_HIDDEN);
         }
 #if CONFIG_MUSE_BOARD_M5STACK_CORES3
+        if (s_dash) {
+            lv_obj_add_flag(s_dash, LV_OBJ_FLAG_HIDDEN);
+        }
         if (s_cam_back) {
             lv_obj_add_flag(s_cam_back, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (s_walk_lock) {
+            lv_obj_add_flag(s_walk_lock, LV_OBJ_FLAG_HIDDEN);
         }
         if (s_walk_pause) {
             lv_obj_add_flag(s_walk_pause, LV_OBJ_FLAG_HIDDEN);
@@ -2097,7 +2150,11 @@ static void update_chrome(float now)
             bool cam = muse_cam_preview_active();
             bool face = page == 1 && lv_obj_get_scroll_x(s_tv) == s_w;
             lv_obj_set_flag(s_header, LV_OBJ_FLAG_HIDDEN, muse_state_asleep() || !(face || cam));
+            if (s_dash) {
+                lv_obj_set_flag(s_dash, LV_OBJ_FLAG_HIDDEN, muse_state_asleep() || !face || cam);
+            }
         }
+        update_today_dash();
         if (s_cam_back) {
             bool cam = muse_cam_preview_active();
             lv_obj_set_flag(s_cam_back, LV_OBJ_FLAG_HIDDEN, !cam);
@@ -2759,7 +2816,9 @@ void muse_ui_image_hide(void)
     if (!s_ready) {
         return;
     }
-    muse_board->display_lock(-1);
+    if (!muse_board->display_lock(80)) {
+        return;
+    }
     image_hide_locked();
 #if CONFIG_MUSE_WATCHER_CAMERA
     if (s_camera_hint) lv_obj_add_flag(s_camera_hint, LV_OBJ_FLAG_HIDDEN);
@@ -2778,7 +2837,9 @@ void muse_ui_countdown(int n)
     if (!s_ready || !s_count_ov) {
         return;
     }
-    muse_board->display_lock(-1);
+    if (!muse_board->display_lock(80)) {
+        return;
+    }
     s_count_digit = n;
     if (n >= 1 && n <= 9) {
         lv_obj_remove_flag(s_count_ov, LV_OBJ_FLAG_HIDDEN);

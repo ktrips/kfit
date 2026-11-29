@@ -26,20 +26,27 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include "bsp/esp-bsp.h"
 #include "bsp/m5stack_core_s3.h"
+#include "driver/gpio.h"
+#include "driver/i2c_master.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_video_device.h"
+#include "esp_video_init.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "linux/videodev2.h"
 
+#include "muse_board.h"
 #include "muse_chat.h"
 #include "muse_fit.h"
 #include "muse_hr.h"
 #include "muse_mem.h"
+#include "muse_pmu.h"
 #include "muse_settings.h"
+#include "muse_squat.h"
 #include "muse_state.h"
 #include "muse_ui.h"
 #include "muse_voice.h"
@@ -66,6 +73,43 @@ static size_t s_map_len[CAM_NBUF];
 static uint8_t *s_still;   /* last RGB565 BE frame, CAM_W * CAM_H * 2 */
 static bool s_health_ask;
 static char s_ask[640];
+static char s_why[20];     /* short fail reason for the caption */
+
+static void cam_why(const char *tag)
+{
+    int e = errno;
+    if (e) {
+        snprintf(s_why, sizeof(s_why), "%s %d", tag, e);
+    } else {
+        snprintf(s_why, sizeof(s_why), "%s", tag);
+    }
+    ESP_LOGE(TAG, "%s", s_why);
+}
+
+static bool cam_bus_lock(void)
+{
+    muse_imu_bus_hold(true);
+    return muse_board && muse_board->display_lock && muse_board->display_lock(-1);
+}
+
+static void cam_bus_unlock(bool ui)
+{
+    if (ui && muse_board && muse_board->display_unlock) {
+        muse_board->display_unlock();
+    }
+    muse_imu_bus_hold(false);
+}
+
+static bool cam_probe(void)
+{
+    i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
+    if (!bus) {
+        return false;
+    }
+    esp_err_t err = i2c_master_probe(bus, 0x21, 80);
+    ESP_LOGI(TAG, "GC0308 0x21 %s", esp_err_to_name(err));
+    return err == ESP_OK;
+}
 
 /* ---- Grayscale baseline JPEG (RGB565 BE in, one component out) ---- */
 
@@ -353,6 +397,8 @@ static bool encode_gray_jpeg(const uint8_t *rgb, uint8_t *out, size_t cap, size_
 
 /* ---- V4L2 capture ---- */
 
+static void cam_power_off(void);
+
 static void cam_close(void)
 {
     int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
@@ -365,6 +411,83 @@ static void cam_close(void)
         s_map[i] = NULL;
         s_map_len[i] = 0;
     }
+    cam_power_off();
+}
+
+static bool cam_power(void)
+{
+    /* AW9523 P1_0 = CAM_RST. Ignore the BSP AXP write: it cannot claim 0x34. */
+    (void)bsp_feature_enable(BSP_FEATURE_CAMERA, true);
+    if (muse_pmu_camera_rails(true) != ESP_OK) {
+        cam_why("pwr");
+        return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(250));
+    return true;
+}
+
+static void cam_power_off(void)
+{
+    (void)bsp_feature_enable(BSP_FEATURE_CAMERA, false);
+    (void)muse_pmu_camera_rails(false);
+}
+
+static bool cam_hw_start(void)
+{
+    if (s_inited) {
+        return cam_power();
+    }
+    if (bsp_i2c_init() != ESP_OK) {
+        cam_why("i2c");
+        return false;
+    }
+    if (!muse_steps_active() && !muse_squat_active()) {
+        i2c_master_bus_reset(bsp_i2c_get_handle());
+    }
+    if (!cam_power()) {
+        return false;
+    }
+    if (!cam_probe()) {
+        ESP_LOGW(TAG, "GC0308 NACK, pulse rails");
+        (void)bsp_feature_enable(BSP_FEATURE_CAMERA, false);
+        (void)muse_pmu_camera_rails(false);
+        vTaskDelay(pdMS_TO_TICKS(80));
+        if (!cam_power()) {
+            return false;
+        }
+        if (!cam_probe()) {
+            cam_why("nack");
+            return false;
+        }
+    }
+    /* Official CoreS3 pinout: XCLK is an on-module 20 MHz crystal, not GPIO2. */
+    esp_err_t err = bsp_camera_start(NULL);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        snprintf(s_why, sizeof(s_why), "init");
+        ESP_LOGE(TAG, "bsp_camera_start %s", esp_err_to_name(err));
+        return false;
+    }
+    int fd = open(BSP_CAMERA_DEVICE, O_RDWR);
+    if (fd < 0) {
+        cam_why("node");
+        (void)esp_video_deinit();
+        return false;
+    }
+    close(fd);
+    s_inited = true;
+    ESP_LOGI(TAG, "GC0308 ready %s", BSP_CAMERA_DEVICE);
+    return true;
+}
+
+void muse_cam_early_init(void)
+{
+    if (cam_hw_start()) {
+        ESP_LOGI(TAG, "camera detected at boot");
+        cam_power_off();
+    } else {
+        ESP_LOGW(TAG, "camera not detected at boot: %s", s_why[0] ? s_why : "fail");
+        cam_power_off();
+    }
 }
 
 static bool cam_open(void)
@@ -372,18 +495,18 @@ static bool cam_open(void)
     if (s_fd >= 0) {
         return true;
     }
-    if (!s_inited) {
-        bsp_camera_cfg_t cfg = { 0 };
-        if (bsp_camera_start(&cfg) != ESP_OK) {
-            ESP_LOGE(TAG, "bsp_camera_start");
-            return false;
-        }
-        s_inited = true;
+    s_why[0] = '\0';
+    errno = 0;
+    bool ui = cam_bus_lock();
+    bool ok = false;
+    if (!cam_hw_start()) {
+        goto done;
     }
+    /* Blocking open: O_NONBLOCK here makes S_FMT/REQBUFS fail with EAGAIN. */
     s_fd = open(BSP_CAMERA_DEVICE, O_RDWR);
     if (s_fd < 0) {
-        ESP_LOGE(TAG, "open %s: %d", BSP_CAMERA_DEVICE, errno);
-        return false;
+        cam_why("open");
+        goto done;
     }
     struct v4l2_format fmt = {
         .type = V4L2_BUF_TYPE_VIDEO_CAPTURE,
@@ -396,9 +519,9 @@ static bool cam_open(void)
     if (ioctl(s_fd, VIDIOC_S_FMT, &fmt) != 0) {
         fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB565;
         if (ioctl(s_fd, VIDIOC_S_FMT, &fmt) != 0) {
-            ESP_LOGE(TAG, "S_FMT: %d", errno);
+            cam_why("S_FMT");
             cam_close();
-            return false;
+            goto done;
         }
     }
     struct v4l2_requestbuffers req = {
@@ -407,9 +530,9 @@ static bool cam_open(void)
         .memory = V4L2_MEMORY_MMAP,
     };
     if (ioctl(s_fd, VIDIOC_REQBUFS, &req) != 0) {
-        ESP_LOGE(TAG, "REQBUFS: %d", errno);
+        cam_why("REQBUF");
         cam_close();
-        return false;
+        goto done;
     }
     for (int i = 0; i < CAM_NBUF; i++) {
         struct v4l2_buffer buf = {
@@ -418,28 +541,43 @@ static bool cam_open(void)
             .index = i,
         };
         if (ioctl(s_fd, VIDIOC_QUERYBUF, &buf) != 0) {
+            cam_why("QUERY");
             cam_close();
-            return false;
+            goto done;
         }
         s_map[i] = mmap(NULL, buf.length, PROT_READ | PROT_WRITE, MAP_SHARED, s_fd, buf.m.offset);
         s_map_len[i] = buf.length;
         if (s_map[i] == MAP_FAILED) {
             s_map[i] = NULL;
+            cam_why("mmap");
             cam_close();
-            return false;
+            goto done;
         }
         if (ioctl(s_fd, VIDIOC_QBUF, &buf) != 0) {
+            cam_why("QBUF");
             cam_close();
-            return false;
+            goto done;
         }
     }
     int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     if (ioctl(s_fd, VIDIOC_STREAMON, &type) != 0) {
-        ESP_LOGE(TAG, "STREAMON: %d", errno);
+        unsigned kb = (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024);
+        snprintf(s_why, sizeof(s_why), "ST %uk", kb);
+        ESP_LOGE(TAG, "STREAMON errno %d dma_largest %uk", errno, kb);
         cam_close();
-        return false;
+        goto done;
     }
-    return true;
+    int flags = fcntl(s_fd, F_GETFL, 0);
+    if (flags >= 0) {
+        fcntl(s_fd, F_SETFL, flags | O_NONBLOCK);
+    }
+    ok = true;
+done:
+    if (!ok) {
+        cam_close();
+    }
+    cam_bus_unlock(ui);
+    return ok;
 }
 
 static bool grab_frame(void)
@@ -449,7 +587,7 @@ static bool grab_frame(void)
         .memory = V4L2_MEMORY_MMAP,
     };
     if (ioctl(s_fd, VIDIOC_DQBUF, &buf) != 0) {
-        return false;
+        return errno == EAGAIN || errno == EWOULDBLOCK;
     }
     if ((buf.flags & V4L2_BUF_FLAG_DONE) && buf.index < CAM_NBUF && s_map[buf.index] && s_still) {
         size_t n = CAM_W * CAM_H * 2;
@@ -476,7 +614,7 @@ static void fill_health_ask(bool with_face)
         strlcpy(hrbuf, "unknown", sizeof(hrbuf));
     }
     snprintf(s_ask, sizeof(s_ask),
-             "%s Today: %d steps (1 health point per 10 steps), score %d/100 "
+             "%s Today: %d steps (~%u m, ~%u kcal walk), score %d/100 "
              "(goal 60), streak %d days, %d squats, mindful %d, stretch %d, "
              "yoga %d, pets %d, last heart rate %s. Reply with EXACTLY two lines, no markdown: "
              "line 1 only Good or So so or Bad for overall health; "
@@ -486,8 +624,8 @@ static void fill_health_ask(bool with_face)
                  ? "This is a selfie. Read the face (energy, tiredness, stress or calm) "
                    "together with today's activity."
                  : "No photo. Diagnose overall health from today's activity only.",
-             (int)t.steps, (int)t.score, (int)t.streak, (int)t.squats, (int)t.mindful,
-             (int)t.stretch, (int)t.yoga, (int)t.pets, hrbuf);
+             (int)t.steps, (unsigned)t.distance_m, (unsigned)t.kcal, (int)t.score, (int)t.streak,
+             (int)t.squats, (int)t.mindful, (int)t.stretch, (int)t.yoga, (int)t.pets, hrbuf);
 }
 
 static void show_local_health(void)
@@ -622,7 +760,21 @@ static void cam_task(void *arg)
         if (!s_still) {
             s_still = heap_caps_malloc(CAM_W * CAM_H * 2, MUSE_BIG_CAPS);
         }
-        if (!s_still || !cam_open()) {
+        bool opened = false;
+        for (int i = 0; i < 4 && !opened; i++) {
+            opened = cam_open();
+            if (!opened) {
+                ESP_LOGW(TAG, "camera open retry %d %s", i + 1, s_why);
+                vTaskDelay(pdMS_TO_TICKS(200));
+            }
+        }
+        if (!opened || !s_still) {
+            if (!s_still && !s_why[0]) {
+                snprintf(s_why, sizeof(s_why), "RAM");
+            }
+            if (s_state == CAM_OFF) {
+                continue;
+            }
             if (s_health_ask) {
                 s_state = CAM_HR;
                 measure_hr_blocking();
@@ -630,7 +782,7 @@ static void cam_task(void *arg)
                     ask_health_text();
                 }
             } else {
-                muse_state_set_caption("NO CAMERA");
+                muse_state_set_caption("CAM %s", s_why[0] ? s_why : "fail");
             }
             s_state = CAM_OFF;
             continue;
@@ -676,10 +828,11 @@ static void ensure_task(void)
     if (s_task) {
         return;
     }
-    if (xTaskCreatePinnedToCoreWithCaps(cam_task, "muse_cam", 8192, NULL, 5, &s_task,
-                                        0, MUSE_BIG_CAPS) != pdPASS) {
+    if (xTaskCreatePinnedToCore(cam_task, "muse_cam", 8192, NULL, 4, &s_task, 0) != pdPASS &&
+        xTaskCreatePinnedToCoreWithCaps(cam_task, "muse_cam", 8192, NULL, 4, &s_task, 0,
+                                        MUSE_BIG_CAPS) != pdPASS) {
         s_task = NULL;
-        muse_state_set_caption("NO CAMERA");
+        muse_state_set_caption("CAM task");
     }
 }
 
@@ -689,9 +842,6 @@ void muse_cam_toggle(void)
         muse_cam_stop();
         return;
     }
-    muse_hr_stop();
-    muse_ui_show_face();
-    muse_state_set_asleep(false);
     if (s_state == CAM_PREVIEW) {
         muse_cam_snap();
         return;
@@ -699,6 +849,9 @@ void muse_cam_toggle(void)
     if (s_state == CAM_COUNT || s_state == CAM_SNAP) {
         return;
     }
+    muse_fit_solo(MUSE_SOLO_CAM);
+    muse_ui_show_face();
+    muse_state_set_asleep(false);
     s_health_ask = false;
     ensure_task();
     if (!s_task) {
@@ -744,7 +897,7 @@ void muse_cam_health(void)
                          s_state == CAM_SNAP || s_state == CAM_HR || muse_hr_active())) {
         return;
     }
-    muse_hr_stop();
+    muse_fit_solo(MUSE_SOLO_HEALTH);
     muse_ui_show_face();
     muse_state_set_asleep(false);
     bool with_face = muse_settings_camera_on();

@@ -68,3 +68,4 @@ docs/.pip_pkgs/
 docs/venv/
 docs/.venv/
 .sfdx/
+.sf/

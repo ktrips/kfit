@@ -34,6 +34,7 @@
 #include "muse_clock.h"
 #include "muse_mem.h"
 #include "muse_pmu.h"
+#include "muse_cam.h"
 #include "muse_hr.h"
 #include "muse_squat.h"
 
@@ -54,6 +55,7 @@ static esp_err_t init(void)
         return ESP_OK;
     }
     s_pmu = true;
+    muse_cam_early_init();
     if (muse_squat_init(bsp_i2c_get_handle()) != ESP_OK) {
         ESP_LOGW(TAG, "BMI270 unavailable: squat counter off");
     }
@@ -93,6 +95,16 @@ static bool display_lock(int timeout_ms)
 static void set_brightness(int pct)
 {
     bsp_display_brightness_set(pct);
+}
+
+/* Backlight already follows sleep; this hook lets input nap Wi-Fi. */
+static void display_pause(bool pause)
+{
+    if (pause) {
+        (void)bsp_display_backlight_off();
+    } else {
+        (void)bsp_display_backlight_on();
+    }
 }
 
 static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic)
@@ -172,6 +184,7 @@ static const muse_board_t s_board = {
     .display_lock = display_lock,
     .display_unlock = bsp_display_unlock,
     .set_brightness = set_brightness,
+    .display_pause = display_pause,
     .audio_init = audio_init,
     .mic_slot = -1,
     .set_mic_gain = set_mic_gain,

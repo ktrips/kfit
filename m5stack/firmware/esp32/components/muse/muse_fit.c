@@ -16,11 +16,15 @@
 
 #include "muse_fit.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "sdkconfig.h"
 #if CONFIG_MUSE_BOARD_M5STACK_CORES3
 #include "muse_cam.h"
+#include "muse_hr.h"
+#include "muse_sd.h"
+#include "muse_squat.h"
 #endif
 
 #include "esp_log.h"
@@ -38,7 +42,8 @@ static const char *TAG = "muse_fit";
 
 #define MAGIC_V1 0x46495431u   /* FIT1 */
 #define MAGIC_V2 0x46495432u   /* FIT2: pets */
-#define MAGIC 0x46495433u      /* FIT3: streak */
+#define MAGIC_V3 0x46495433u   /* FIT3: streak */
+#define MAGIC 0x46495434u      /* FIT4: timer_s, hr, lifetime points */
 #define GOAL_PTS 60
 #define SCAN_MS 1400
 #define PAGE_MS 3800
@@ -85,6 +90,25 @@ typedef struct {
     uint8_t pets;
     uint8_t streak;
     uint32_t last_ok_day;
+} blob_v3_t; /* load prefix for FIT3 NVS blobs */
+
+typedef struct {
+    uint32_t magic;
+    uint32_t day;
+    uint16_t squats;
+    uint16_t steps;
+    uint8_t mindful;
+    uint8_t stretch;
+    uint8_t yoga;
+    uint8_t last_score;
+    uint8_t pets;
+    uint8_t streak;
+    uint32_t last_ok_day;
+    uint32_t ymd;           /* YYYYMMDD of `day`, for the SD log */
+    uint16_t timer_s;       /* completed mindful+stretch+yoga seconds today */
+    uint16_t hr_sum;
+    uint8_t hr_n;
+    uint32_t points_total;  /* sum of daily scores before today */
 } blob_t;
 
 static blob_t s;
@@ -93,9 +117,71 @@ static bool s_ok;
 static int s_unsaved_steps;
 static int s_page = -1;
 static int64_t s_page_until_us;
+static int64_t s_save_due_us;
 static float s_look;
 
 static int score_now(void);
+static void save(void);
+static void save_soon(int delay_ms);
+static void flush_deferred(void);
+
+uint32_t muse_fit_distance_m(int steps)
+{
+    if (steps <= 0) {
+        return 0;
+    }
+    return (uint32_t)steps * 75u / 100u;
+}
+
+uint32_t muse_fit_walk_kcal(int steps)
+{
+    return (muse_fit_distance_m(steps) * 50u + 500u) / 1000u;
+}
+
+static uint32_t ymd_now(void)
+{
+    struct tm t;
+    if (muse_clock_now(&t) && t.tm_year >= 120) {
+        return ((uint32_t)(t.tm_year + 1900) * 10000u) + ((uint32_t)(t.tm_mon + 1) * 100u) +
+               (uint32_t)t.tm_mday;
+    }
+    return 0;
+}
+
+static void fmt_ymd(uint32_t ymd, char *out, size_t n)
+{
+    if (!out || n < 16) {
+        return;
+    }
+    if (ymd >= 20200101u && ymd <= 20991231u) {
+        unsigned y = (unsigned)(ymd / 10000u);
+        unsigned m = (unsigned)((ymd / 100u) % 100u);
+        unsigned d = (unsigned)(ymd % 100u);
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+            snprintf(out, n, "%04u-%02u-%02u", y, m, d);
+            return;
+        }
+    }
+    snprintf(out, n, "unknown");
+}
+
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+static void flush_sd(void)
+{
+    muse_sd_row_t row;
+    memset(&row, 0, sizeof(row));
+    fmt_ymd(s.ymd ? s.ymd : ymd_now(), row.date, sizeof(row.date));
+    row.steps = s.steps;
+    row.squats = s.squats;
+    row.hr_avg = s.hr_n ? ((uint32_t)s.hr_sum + s.hr_n / 2u) / s.hr_n : 0;
+    row.timer_s = s.timer_s;
+    row.points = (uint32_t)score_now();
+    row.points_total = s.points_total + row.points;
+    row.dist_m = muse_fit_distance_m((int)s.steps);
+    row.kcal = muse_fit_walk_kcal((int)s.steps);
+    muse_sd_upsert(&row);
+}
+#endif
 
 static uint32_t day_id(void)
 {
@@ -142,14 +228,22 @@ static void note_streak(void)
 static void roll(void)
 {
     uint32_t d = day_id();
+    uint32_t y = ymd_now();
     if (s.day == 0 && d != 0) {
         s.day = d;
+        if (y) {
+            s.ymd = y;
+        }
         return;
     }
     if (d != 0 && s.day != 0 && d != s.day) {
         if (s.last_ok_day != s.day) {
             s.streak = 0;
         }
+        s.points_total += (uint32_t)score_now();
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+        flush_sd();
+#endif
         s.squats = 0;
         s.steps = 0;
         s.mindful = 0;
@@ -157,10 +251,19 @@ static void roll(void)
         s.yoga = 0;
         s.last_score = 0;
         s.pets = 0;
+        s.timer_s = 0;
+        s.hr_sum = 0;
+        s.hr_n = 0;
         s.day = d;
-        ESP_LOGI(TAG, "new day streak %u", s.streak);
+        s.ymd = y;
+        ESP_LOGI(TAG, "new day streak %u total %u", s.streak, (unsigned)s.points_total);
     } else if (s.day == 0) {
         s.day = d;
+        if (y) {
+            s.ymd = y;
+        }
+    } else if (y && !s.ymd) {
+        s.ymd = y;
     }
 }
 
@@ -169,9 +272,42 @@ static void save(void)
     if (!s_ok) {
         return;
     }
+    s_save_due_us = 0;
+    uint32_t y = ymd_now();
+    if (y) {
+        s.ymd = y;
+    }
     s.magic = MAGIC;
     nvs_set_blob(s_nvs, "day", &s, sizeof(s));
     nvs_commit(s_nvs);
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+    flush_sd();
+#endif
+}
+
+static void save_soon(int delay_ms)
+{
+    if (!s_ok) {
+        return;
+    }
+    int64_t due = esp_timer_get_time() + (int64_t)delay_ms * 1000;
+    if (!s_save_due_us || due < s_save_due_us) {
+        s_save_due_us = due;
+    }
+}
+
+static void flush_deferred(void)
+{
+    if (!s_save_due_us || esp_timer_get_time() < s_save_due_us) {
+        return;
+    }
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+    if (muse_steps_active() || muse_squat_active() || muse_hr_active()) {
+        s_save_due_us = esp_timer_get_time() + 500000;
+        return;
+    }
+#endif
+    save();
 }
 
 static int score_now(void)
@@ -312,6 +448,9 @@ static void show_page(int page)
 
 void muse_fit_init(void)
 {
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+    muse_sd_init();
+#endif
     if (nvs_open("musefit", NVS_READWRITE, &s_nvs) != ESP_OK) {
         ESP_LOGW(TAG, "NVS open failed");
         return;
@@ -321,9 +460,16 @@ void muse_fit_init(void)
     esp_err_t err = nvs_get_blob(s_nvs, "day", &s, &n);
     if (err == ESP_OK && s.magic == MAGIC && n >= sizeof(s)) {
         /* current blob */
-    } else if (err == ESP_OK && s.magic == MAGIC_V2) {
-        s.streak = 0;
-        s.last_ok_day = 0;
+    } else if (err == ESP_OK && (s.magic == MAGIC_V3 || s.magic == MAGIC_V2)) {
+        s.timer_s = 0;
+        s.hr_sum = 0;
+        s.hr_n = 0;
+        s.points_total = 0;
+        s.ymd = 0;
+        if (s.magic == MAGIC_V2) {
+            s.streak = 0;
+            s.last_ok_day = 0;
+        }
         s.magic = MAGIC;
         s_ok = true;
         save();
@@ -368,7 +514,8 @@ void muse_fit_note_squat(void)
     if (s.squats < 40000) {
         s.squats++;
         note_streak();
-        save();
+        /* IMU thread: RAM now, flash on the UI tick so Steps stays live. */
+        save_soon(2000);
     }
 }
 
@@ -398,21 +545,59 @@ void muse_fit_note_steps(int n)
 
 void muse_fit_note_timer(const char *name)
 {
+    muse_fit_note_timer_s(name, 0);
+}
+
+void muse_fit_note_timer_s(const char *name, int secs)
+{
     if (!name) {
         return;
     }
     roll();
+    bool hit = false;
     if (strcmp(name, "MINDFUL") == 0 && s.mindful < 20) {
         s.mindful++;
+        hit = true;
     } else if (strcmp(name, "STRETCH") == 0 && s.stretch < 20) {
         s.stretch++;
+        hit = true;
     } else if (strcmp(name, "YOGA") == 0 && s.yoga < 20) {
         s.yoga++;
-    } else {
+        hit = true;
+    }
+    if (secs > 0) {
+        int room = 60000 - (int)s.timer_s;
+        if (room > 0) {
+            if (secs > room) {
+                secs = room;
+            }
+            s.timer_s = (uint16_t)(s.timer_s + secs);
+            hit = true;
+        }
+    }
+    if (!hit) {
         return;
     }
     note_streak();
     save();
+}
+
+void muse_fit_note_hr(int bpm)
+{
+    if (bpm < 40 || bpm > 180) {
+        return;
+    }
+    roll();
+    if (s.hr_n >= 200) {
+        return;
+    }
+    uint32_t sum = (uint32_t)s.hr_sum + (uint32_t)bpm;
+    if (sum > 65535u) {
+        return;
+    }
+    s.hr_sum = (uint16_t)sum;
+    s.hr_n++;
+    save_soon(200);
 }
 
 void muse_fit_note_pet(void)
@@ -431,6 +616,7 @@ void muse_fit_today(muse_fit_today_t *out)
         return;
     }
     roll();
+    flush_deferred();
     out->squats = s.squats;
     out->steps = s.steps;
     out->mindful = s.mindful;
@@ -439,6 +625,9 @@ void muse_fit_today(muse_fit_today_t *out)
     out->pets = s.pets;
     out->score = (uint8_t)score_now();
     out->streak = s.streak;
+    out->distance_m = muse_fit_distance_m((int)s.steps);
+    uint32_t kcal = muse_fit_walk_kcal((int)s.steps);
+    out->kcal = kcal > 65535u ? 65535u : (uint16_t)kcal;
 }
 
 int muse_fit_streak(void)
@@ -453,6 +642,40 @@ int muse_fit_score(void)
     return s.last_score ? (int)s.last_score : score_now();
 }
 
+void muse_fit_solo(int keep)
+{
+    if (keep != MUSE_SOLO_TIMER) {
+        muse_timer_stop();
+    }
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+    if (keep != MUSE_SOLO_STEPS && muse_steps_active()) {
+        muse_steps_set_active(false);
+    }
+    if (keep != MUSE_SOLO_SQUAT && muse_squat_active()) {
+        muse_squat_set_active(false);
+    }
+    if (keep != MUSE_SOLO_HR && keep != MUSE_SOLO_HEALTH) {
+        muse_hr_stop();
+    }
+    if (keep != MUSE_SOLO_CAM && keep != MUSE_SOLO_HEALTH) {
+        muse_cam_stop();
+    }
+#endif
+    if (keep != MUSE_SOLO_HEALTH && s_page >= 0) {
+        s_page = -1;
+    }
+}
+
+bool muse_fit_busy(void)
+{
+#if CONFIG_MUSE_BOARD_M5STACK_CORES3
+    return muse_steps_active() || muse_squat_active() || muse_hr_active() ||
+           muse_cam_preview_active();
+#else
+    return muse_timer_active() || muse_fit_active();
+#endif
+}
+
 void muse_fit_check(void)
 {
     roll();
@@ -460,7 +683,7 @@ void muse_fit_check(void)
         s_unsaved_steps = 0;
         save();
     }
-    muse_timer_stop();
+    muse_fit_solo(MUSE_SOLO_HEALTH);
     s.last_score = (uint8_t)score_now();
     note_streak();
     save();

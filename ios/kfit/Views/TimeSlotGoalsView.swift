@@ -502,6 +502,7 @@ struct TimeSlotGoalsView: View {
             loggedCompletionIds: MandalaCompletionLogger.shared.todayCompletedIds,
             todayEduItemCount: todayEduCount,
             todayEduActivityNames: todayEduActivityNames,
+            todayEduNamesBySlot: MandalaChartView.eduNamesBySlot(todayAllEduItems),
             todaySteps: healthKit.todaySteps
         )
     }
@@ -823,6 +824,20 @@ struct MandalaChartView: View {
     static func minRadius(nodeSize: CGFloat) -> Double { Double(nodeSize) * (44.0 / 36.0) }
     static func nodeSpacing(nodeSize: CGFloat) -> Double { Double(nodeSize) + 14 }
 
+    /// 今日の Edu 投稿を「投稿時刻が属する時間帯」ごとの activityName 集合に振り分ける。
+    /// 時間帯別カスタム活動（Duolingo など）は、その時間帯に投稿があった場合のみ完了にし、
+    /// 別の時間帯の同名タスクまで一括で完了にしないために使う。0〜6時（夜中）の投稿は朝に含める。
+    static func eduNamesBySlot(_ items: [EduLogHistoryItem]) -> [String: Set<String>] {
+        var result: [String: Set<String>] = [:]
+        for item in items where !item.activityName.isEmpty {
+            let hour = Calendar.current.component(.hour, from: item.timestamp)
+            var slot = TimeSlot.forHour(hour)
+            if slot == .midnight { slot = .morning }
+            result[slot.rawValue, default: []].insert(item.activityName)
+        }
+        return result
+    }
+
     /// - slotTrainingCounts: 各スロットの実際のセット数（countSetsInTimeSlot結果）。
     /// EduLog の activityName とスパイラルのカスタム活動名が対応するか判定する。
     /// 完全一致・部分一致・Duolingo↔語学 などのクロスマッチに対応。
@@ -872,7 +887,8 @@ struct MandalaChartView: View {
         loggedCompletionIds: Set<String> = [],   // MandalaCompletionLogger からの確定済み完了ID
         fixedGoals fixedGoalsOverride: DailyFixedGoals? = nil,  // 呼び出し側がキャッシュ済みなら渡す（UserDefaults/JSONデコード回避）
         todayEduItemCount: Int = 0,               // 今日の Duolingo / 語学履歴件数
-        todayEduActivityNames: Set<String> = [],  // 今日の Edu 履歴 activityName 一覧（カスタム活動と照合）
+        todayEduActivityNames: Set<String> = [],  // 今日の Edu 履歴 activityName 一覧（毎日/曜日別カスタム目標と照合）
+        todayEduNamesBySlot: [String: Set<String>] = [:],  // 時間帯ごとの Edu 履歴 activityName（時間帯別カスタム活動と照合）
         todaySteps: Int = 0                       // 今日の歩数（HealthKit）
     ) -> [MandalaNodeData] {
         var result: [MandalaNodeData] = []
@@ -883,14 +899,6 @@ struct MandalaChartView: View {
         let foodEnabled = fixedGoals?.foodEnabled ?? true
 
         let activeSlots: [TimeSlot] = [.morning, .noon, .afternoon, .evening]
-        var completedActivityNames: Set<String> = []
-        for slot in activeSlots {
-            guard let goal = settings.goalFor(slot), let prog = progress.progressFor(slot) else { continue }
-            for activity in goal.customActivities where activity.isEnabled && prog.completedActivityIds.contains(activity.id) {
-                completedActivityNames.insert(activity.name)
-            }
-        }
-
         for slot in activeSlots {
             guard let goal = settings.goalFor(slot),
                   let prog = progress.progressFor(slot) else { continue }
@@ -982,7 +990,8 @@ struct MandalaChartView: View {
             }
             for activity in goal.customActivities.filter({ $0.isEnabled }) {
                 // EduLog 履歴との名前照合（Duolingo/語学/勉強/読書 などを自動完了）
-                let eduDone = todayEduActivityNames.contains { eduName in
+                // 他の時間帯の同名タスクは巻き込まず、この時間帯の投稿だけで判定する
+                let eduDone = (todayEduNamesBySlot[slot.rawValue] ?? []).contains { eduName in
                     eduActivityNameMatchesSpiral(edu: eduName, spiral: activity.name)
                 }
                 result.append(MandalaNodeData(
@@ -990,7 +999,6 @@ struct MandalaChartView: View {
                     emoji: activity.emoji,
                     label: activity.name,
                     isCompleted: eduDone
-                        || completedActivityNames.contains(activity.name)
                         || prog.completedActivityIds.contains(activity.id),
                     slot: slot,
                     type: .custom

@@ -4260,7 +4260,7 @@ struct DashboardView: View {
                         withAnimation(.easeInOut(duration: 0.2)) { showMonthlyAchievement.toggle() }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("🗓️ \(Self.monthTitleFmt.string(from: achievementMonthAnchor))の到達度")
+                            Text("🗓️ \(Self.monthTitleFmt.string(from: achievementMonthAnchor))")
                                 .font(.caption2).fontWeight(.semibold)
                                 .foregroundColor(Color.duoSubtitle)
                                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -4281,7 +4281,7 @@ struct DashboardView: View {
                     Spacer(minLength: 4)
                     // マンスリー合計はトータルの左隣（日別の記録が残っていない古い月は出さない）
                     if let monthXP = visibleMonthXPTotal {
-                        pointsBadge("Monthly", monthXP)
+                        pointsBadge("Month", monthXP)
                     }
                     pointsBadge("Total", authManager.userProfile?.totalPoints ?? 0)
                     if showMonthlyAchievement {

@@ -4142,7 +4142,7 @@ struct DashboardView: View {
         return visibleMonthDaysSoFar.reduce(0) { $0 + (achievementXP(for: $1, from: monthlyAchievementPercents) ?? 0) }
     }
 
-    /// 「Weekly / Monthly / Total Points ★ nXP」の表示。big は今週のポイント用に大きく出す。
+    /// 「Week / Month / Total Pts ★ nXP」の表示。big は今週のポイント用に大きく出す。
     private func pointsBadge(_ label: String, _ value: Int?, big: Bool = false) -> some View {
         HStack(spacing: 3) {
             Text(label)
@@ -4207,8 +4207,8 @@ struct DashboardView: View {
             // ── 週次ヘッダー（前週・翌週ナビゲーション）──
             HStack(spacing: 4) {
                 Text(isCurrentAchievementWeek
-                     ? "📅 今週の到達度"
-                     : "📅 \(Self.weekRangeFmt.string(from: currentWeekDates.first ?? achievementWeekAnchor))〜\(Self.weekRangeFmt.string(from: currentWeekDates.last ?? achievementWeekAnchor))の到達度")
+                     ? "📅 Weekly Progress"
+                     : "📅 \(Self.weekRangeFmt.string(from: currentWeekDates.first ?? achievementWeekAnchor))〜\(Self.weekRangeFmt.string(from: currentWeekDates.last ?? achievementWeekAnchor))")
                     .font(.caption).fontWeight(.bold).foregroundColor(Color.duoSubtitle)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 if let avg = visibleWeekAverageAchievementPercent {
@@ -4219,7 +4219,7 @@ struct DashboardView: View {
                         .accessibilityLabel("週平均 \(avg)%")
                 }
                 Spacer(minLength: 4)
-                pointsBadge("Weekly Points", visibleWeekXPTotal, big: true)
+                pointsBadge("Week Pts", visibleWeekXPTotal, big: true)
                     .layoutPriority(1)
                 Button { changeAchievementWeek(by: -1) } label: {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).foregroundColor(Color.duoSubtitle)
@@ -4260,7 +4260,7 @@ struct DashboardView: View {
                         withAnimation(.easeInOut(duration: 0.2)) { showMonthlyAchievement.toggle() }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("🗓️ \(Self.monthTitleFmt.string(from: achievementMonthAnchor))の到達度")
+                            Text("🗓️ \(Self.monthTitleFmt.string(from: achievementMonthAnchor))")
                                 .font(.caption2).fontWeight(.semibold)
                                 .foregroundColor(Color.duoSubtitle)
                                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -4281,7 +4281,7 @@ struct DashboardView: View {
                     Spacer(minLength: 4)
                     // マンスリー合計はトータルの左隣（日別の記録が残っていない古い月は出さない）
                     if let monthXP = visibleMonthXPTotal {
-                        pointsBadge("Monthly", monthXP)
+                        pointsBadge("Month", monthXP)
                     }
                     pointsBadge("Total", authManager.userProfile?.totalPoints ?? 0)
                     if showMonthlyAchievement {

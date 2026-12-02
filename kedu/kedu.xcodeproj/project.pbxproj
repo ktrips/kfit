@@ -20,6 +20,8 @@
 		CCDD0000000000000000003D /* TimeSlotGoals.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000003C /* TimeSlotGoals.swift */; };
 		CCDD0000000000000000003F /* HabitStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000003E /* HabitStack.swift */; };
 		CCDD00000000000000000041 /* DietGoalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000040 /* DietGoalSettings.swift */; };
+		CCDD000000000000000000F3 /* RaceGoalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD000000000000000000F2 /* RaceGoalSettings.swift */; };
+		CCDD000000000000000000F5 /* LoopingVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD000000000000000000F4 /* LoopingVideoView.swift */; };
 		CCDD00000000000000000043 /* AuthenticationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000042 /* AuthenticationManager.swift */; };
 		CCDD00000000000000000045 /* PremiumManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000044 /* PremiumManager.swift */; };
 		CCDD000000000000000000F1 /* AsyncTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD000000000000000000F0 /* AsyncTimeout.swift */; };
@@ -76,6 +78,8 @@
 		CCDD0000000000000000003C /* TimeSlotGoals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TimeSlotGoals.swift; path = ../ios/kfit/Models/TimeSlotGoals.swift; sourceTree = SOURCE_ROOT; };
 		CCDD0000000000000000003E /* HabitStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HabitStack.swift; path = ../ios/kfit/Models/HabitStack.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000040 /* DietGoalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DietGoalSettings.swift; path = ../ios/kfit/Models/DietGoalSettings.swift; sourceTree = SOURCE_ROOT; };
+		CCDD000000000000000000F2 /* RaceGoalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RaceGoalSettings.swift; path = ../ios/kfit/Models/RaceGoalSettings.swift; sourceTree = SOURCE_ROOT; };
+		CCDD000000000000000000F4 /* LoopingVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LoopingVideoView.swift; path = ../ios/kfit/Views/LoopingVideoView.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000042 /* AuthenticationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AuthenticationManager.swift; path = ../ios/kfit/Managers/AuthenticationManager.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000044 /* PremiumManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PremiumManager.swift; path = ../ios/kfit/Managers/PremiumManager.swift; sourceTree = SOURCE_ROOT; };
 		CCDD000000000000000000F0 /* AsyncTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AsyncTimeout.swift; path = ../ios/kfit/Extensions/AsyncTimeout.swift; sourceTree = SOURCE_ROOT; };
@@ -208,6 +212,8 @@
 				CCDD0000000000000000003C /* TimeSlotGoals.swift */,
 				CCDD0000000000000000003E /* HabitStack.swift */,
 				CCDD00000000000000000040 /* DietGoalSettings.swift */,
+				CCDD000000000000000000F2 /* RaceGoalSettings.swift */,
+				CCDD000000000000000000F4 /* LoopingVideoView.swift */,
 				CCDD00000000000000000042 /* AuthenticationManager.swift */,
 				CCDD00000000000000000044 /* PremiumManager.swift */,
 				CCDD000000000000000000F0 /* AsyncTimeout.swift */,
@@ -434,6 +440,8 @@
 				CCDD0000000000000000003D /* TimeSlotGoals.swift in Sources */,
 				CCDD0000000000000000003F /* HabitStack.swift in Sources */,
 				CCDD00000000000000000041 /* DietGoalSettings.swift in Sources */,
+				CCDD000000000000000000F3 /* RaceGoalSettings.swift in Sources */,
+				CCDD000000000000000000F5 /* LoopingVideoView.swift in Sources */,
 				CCDD00000000000000000043 /* AuthenticationManager.swift in Sources */,
 				CCDD00000000000000000045 /* PremiumManager.swift in Sources */,
 				CCDD000000000000000000F1 /* AsyncTimeout.swift in Sources */,

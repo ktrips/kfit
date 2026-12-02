@@ -71,10 +71,25 @@ struct kfitApp: App {
                     // Duolingo等からの共有をフォアグラウンド復帰時にも処理する
                     await PendingShareProcessor.shared.processPendingShares()
                 }
+                Task { await refreshAppBadge() }
             } else if scenePhase == .background {
                 iOSWatchBridge.shared.notifyWatchAfterDirectRecord()
+                Task { await refreshAppBadge() }
             }
         }
+        // 活動記録（最終活動日）が更新されたら、前面表示中でもバッジを即座に再計算する
+        .onChange(of: authManager.userProfile?.lastActiveDate) { _, _ in
+            Task { await refreshAppBadge() }
+        }
+    }
+
+    /// アイコンの赤い数字（期限・ストリーク切れ）を現在の状態で更新する
+    @MainActor
+    private func refreshAppBadge() async {
+        await NotificationManager.shared.refreshAppBadge(
+            streak: authManager.userProfile?.streak ?? 0,
+            lastActiveDate: authManager.userProfile?.lastActiveDate
+        )
     }
 }
 

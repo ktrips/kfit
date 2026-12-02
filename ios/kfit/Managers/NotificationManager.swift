@@ -158,6 +158,47 @@ final class NotificationManager: ObservableObject {
         dlog("[NotificationManager] Pending: \(requests.map { $0.identifier })")
     }
 
+    // MARK: - アプリアイコンのバッジ（赤い数字）
+
+    /// 期限が近いとみなす日数
+    static let badgeDeadlineWindowDays = 14
+
+    /// バッジ件数を再計算してアプリアイコンに反映する（件数 0 でバッジは消える）。
+    /// 通知の権限（.badge）が無い場合は反映されない。
+    func refreshAppBadge(streak: Int, lastActiveDate: Date?) async {
+        let count = Self.badgeCount(streak: streak, lastActiveDate: lastActiveDate)
+        do {
+            try await UNUserNotificationCenter.current().setBadgeCount(count)
+        } catch {
+            dlog("[NotificationManager] badge error: \(error)")
+        }
+    }
+
+    /// 件数の内訳:
+    /// ① レース日程が期限日数以内  ② ダイエット目標日が期限日数以内
+    /// ③ ストリーク中なのに今日まだ活動していない（切れそう）
+    static func badgeCount(streak: Int, lastActiveDate: Date?, now: Date = Date()) -> Int {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+
+        func isWithinWindow(_ date: Date) -> Bool {
+            guard let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: date)).day else {
+                return false
+            }
+            return days >= 0 && days <= badgeDeadlineWindowDays
+        }
+
+        var count = 0
+        let race = RaceGoalManager.shared.settings
+        if race.isEnabled, isWithinWindow(race.raceDate) { count += 1 }
+        if isWithinWindow(DietGoalManager.shared.settings.targetDate) { count += 1 }
+
+        let activeToday = lastActiveDate.map { cal.isDate($0, inSameDayAs: now) } ?? false
+        if streak > 0 && !activeToday { count += 1 }
+
+        return count
+    }
+
     // MARK: - Private helpers
 
     private func add(id: String, hour: Int, minute: Int, title: String, body: String) {

@@ -241,11 +241,11 @@ final class NotificationManager: ObservableObject {
             ))
         }
 
-        let activeToday = lastActiveDate.map { cal.isDate($0, inSameDayAs: now) } ?? false
+        let activeToday = AuthenticationManager.isActiveToday(lastActiveDate: lastActiveDate, now: now)
         if streak > 0 && !activeToday {
             alerts.append(BadgeAlert(
                 kind: .streak,
-                title: "🔥 \(streak)日連続が途切れそう",
+                title: "\(streak)日連続が途切れそう",
                 detail: "今日はまだ活動の記録がありません。",
                 resolution: "今日のうちにトレーニングなど何か1つ記録すると解消します。"
             ))

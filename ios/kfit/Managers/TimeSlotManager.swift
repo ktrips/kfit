@@ -38,6 +38,8 @@ class TimeSlotManager: ObservableObject {
     private init() {}
 
     private func debouncedSave() {
+        // 明示的な記録（トレーニング・食事など）のときだけ通る。バッジの件数をすぐ減らす。
+        AuthenticationManager.shared.markActiveToday()
         pendingSaveTask?.cancel()
         pendingSaveTask = Task {
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -818,6 +820,7 @@ class TimeSlotManager: ObservableObject {
         await saveTodayProgress()
 
         if justCompleted {
+            AuthenticationManager.shared.markActiveToday()
             let info = customGoalDisplayInfo(for: id)
             postTaskCompletedCelebration(name: info.name, emoji: info.emoji)
         }
@@ -845,6 +848,7 @@ class TimeSlotManager: ObservableObject {
             await saveTodayProgress()
 
             if !wasCompleted {
+                AuthenticationManager.shared.markActiveToday()
                 postTaskCompletedCelebration(
                     name: activity?.name ?? "今日の目標",
                     emoji: activity?.emoji ?? "🎯"
@@ -1038,6 +1042,7 @@ class MandalaCompletionLogger: ObservableObject {
         allRecords[key]?.append(record)
         todayRecords = allRecords[key] ?? []
         persist()
+        AuthenticationManager.shared.markActiveToday()
     }
 
     /// ノード完了を取り消す（トグル時）。

@@ -293,6 +293,38 @@ class AuthenticationManager: ObservableObject {
         }
     }
 
+    /// 今日の活動を記録した印。バッジの「ストリークが途切れそう」をすぐ消すために使う。
+    /// Firestore の反映を待たず、端末内と userProfile を先に更新する。
+    func markActiveToday() {
+        let now = Date()
+        let day = Self.yyyyMMddFmt.string(from: now)
+        UserDefaults.standard.set(day, forKey: Self.activeDayKey)
+        if var profile = userProfile,
+           !Calendar.current.isDate(profile.lastActiveDate, inSameDayAs: now) {
+            profile.lastActiveDate = now
+            userProfile = profile
+        }
+        guard let userId = Auth.auth().currentUser?.uid else { return }
+        Task {
+            try? await db.collection("users").document(userId).updateData([
+                "lastActiveDate": Timestamp(date: now)
+            ])
+            await NotificationManager.shared.refreshAppBadge(
+                streak: userProfile?.streak ?? 0,
+                lastActiveDate: userProfile?.lastActiveDate
+            )
+        }
+    }
+
+    /// 今日すでに活動を記録済みか（バッジ判定用）
+    static func isActiveToday(lastActiveDate: Date?, now: Date = Date()) -> Bool {
+        let day = yyyyMMddFmt.string(from: now)
+        if UserDefaults.standard.string(forKey: activeDayKey) == day { return true }
+        return lastActiveDate.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
+    }
+
+    private static let activeDayKey = "kfit.badge.activeDay"
+
     /// streak は Cloud Functions の evaluateDailyStreak（毎日深夜、その日の到達度/XPを判定）
     /// が一括管理するため、ここでは触らない。ポイント加算と最終活動日時の更新のみ行う。
     private func addPointsAndUpdateLastActive(userId: String, points: Int, now: Date) async {

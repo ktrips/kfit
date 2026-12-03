@@ -97,6 +97,45 @@ enum WordQuizBuilder {
     }
 }
 
+// MARK: - 言語ごとのテスト選択
+
+/// 言語（2 文字コード）ごとの出題可能な単語数
+struct WordQuizLanguageGroup: Identifiable, Hashable {
+    /// 小文字 2 文字の言語コード（"en", "zh" など）
+    let code: String
+    let count: Int
+    var id: String { code }
+    var label: String { WordQuizLanguage.label(code) }
+}
+
+/// テスト開始時の選択（特定の言語 or すべて）。fullScreenCover(item:) 用。
+struct WordQuizSelection: Identifiable {
+    /// nil = すべての言語
+    let languageCode: String?
+    let words: [WordQuizWord]
+    var id: String { languageCode ?? "all" }
+
+    var title: String {
+        languageCode.map { WordQuizLanguage.label($0) } ?? "🌐 すべての言語"
+    }
+}
+
+extension WordQuizBuilder {
+    /// 連携された単語を言語ごとにまとめる（単語数の多い順）
+    static func languageGroups(from words: [WordQuizWord]) -> [WordQuizLanguageGroup] {
+        let grouped = Dictionary(grouping: words) { String($0.languageCode.prefix(2)).lowercased() }
+        return grouped
+            .map { WordQuizLanguageGroup(code: $0.key, count: $0.value.count) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.code < $1.code }
+    }
+
+    /// 指定した言語の単語だけを返す（nil ならすべて）
+    static func words(_ words: [WordQuizWord], languageCode: String?) -> [WordQuizWord] {
+        guard let code = languageCode?.lowercased() else { return words }
+        return words.filter { String($0.languageCode.prefix(2)).lowercased() == code }
+    }
+}
+
 // MARK: - 学習履歴（正解・不正解の回数）
 
 struct WordQuizStats {

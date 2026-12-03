@@ -61,7 +61,7 @@ struct EdulingoView: View {
     @State private var showHamburgerMenu = false
 
     // 単語テスト（Duolingo で投稿した単語を、日本語訳から入力・発話で答える）
-    @State private var showWordQuiz = false
+    @State private var quizSelection: WordQuizSelection?
     @State private var quizWords: [WordQuizWord] = []
 
     // お気に入りフィルター
@@ -751,8 +751,8 @@ struct EdulingoView: View {
         }
 
         // 単語テスト
-        .fullScreenCover(isPresented: $showWordQuiz) {
-            WordQuizView(words: quizWords)
+        .fullScreenCover(item: $quizSelection) { selection in
+            WordQuizView(words: selection.words)
         }
 
         // ハンバーガーメニューシート
@@ -887,41 +887,74 @@ struct EdulingoView: View {
     // MARK: - 単語テストカード
 
     private var wordQuizCard: some View {
-        let count = quizWords.count
-        return Button { showWordQuiz = true } label: {
-            HStack(spacing: 12) {
-                Text("🎯").font(.system(size: 30 * UIScale.font))
+        let groups = WordQuizBuilder.languageGroups(from: quizWords)
+        let green = Color(hex: "#58CC02")
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text("🎯").font(.system(size: 28 * UIScale.font))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("単語テスト")
                         .font(.system(size: 15 * UIScale.font, weight: .black, design: .rounded))
                         .foregroundColor(Color.duoDark)
-                    Text(count > 0
-                         ? "\(count)語 ・ 日本語を見て、発話か入力で答えよう"
-                         : "Duolingoの単語を投稿すると、テストが使えます")
+                    Text(groups.isEmpty
+                         ? "Duolingoの単語を投稿すると、言語ごとにテストできます"
+                         : "言語を選んで、日本語を見て発話か入力で答えよう")
                         .font(.system(size: 11 * UIScale.font, weight: .medium))
                         .foregroundColor(Color.duoSubtitle)
                         .lineLimit(2)
                 }
                 Spacer()
-                if count > 0 {
-                    Text("スタート")
-                        .font(.system(size: 13 * UIScale.font, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Color(hex: "#58CC02"))
-                        .clipShape(Capsule())
+            }
+
+            if !groups.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(groups) { group in
+                            quizLanguageChip(title: group.label, count: group.count, color: green) {
+                                startWordQuiz(languageCode: group.code)
+                            }
+                        }
+                        if groups.count > 1 {
+                            quizLanguageChip(title: "🌐 すべて", count: quizWords.count, color: Color(hex: "#1CB0F6")) {
+                                startWordQuiz(languageCode: nil)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
             }
-            .padding(14)
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color(hex: "#58CC02").opacity(count > 0 ? 0.5 : 0.15), lineWidth: 1.5)
-            )
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(green.opacity(groups.isEmpty ? 0.15 : 0.5), lineWidth: 1.5)
+        )
+    }
+
+    private func quizLanguageChip(title: String, count: Int, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 13 * UIScale.font, weight: .heavy, design: .rounded))
+                Text("\(count)語")
+                    .font(.system(size: 11 * UIScale.font, weight: .bold, design: .rounded))
+                    .opacity(0.85)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(color)
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(count == 0)
+    }
+
+    /// 指定した言語（nil ならすべて）でテストを開始する
+    private func startWordQuiz(languageCode: String?) {
+        let words = WordQuizBuilder.words(quizWords, languageCode: languageCode)
+        guard !words.isEmpty else { return }
+        quizSelection = WordQuizSelection(languageCode: languageCode, words: words)
     }
 
     // MARK: - クイックレコードバー

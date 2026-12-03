@@ -51,6 +51,25 @@ struct NotificationPrefs: Codable {
     }
 }
 
+// MARK: - バッジ内容
+
+/// アプリアイコンのバッジ1件ぶんの内容と、解消のためにやること
+struct BadgeAlert: Identifiable, Equatable {
+    enum Kind: String {
+        case race, diet, streak
+    }
+
+    let kind: Kind
+    /// バッジの内容（見出し）
+    let title: String
+    /// 補足（日付など）
+    let detail: String
+    /// バッジを解消するためにやること
+    let resolution: String
+
+    var id: String { kind.rawValue }
+}
+
 // MARK: - NotificationManager
 
 @MainActor
@@ -174,29 +193,65 @@ final class NotificationManager: ObservableObject {
         }
     }
 
-    /// 件数の内訳:
+    /// バッジ件数（= アラート件数）
+    static func badgeCount(streak: Int, lastActiveDate: Date?, now: Date = Date()) -> Int {
+        badgeAlerts(streak: streak, lastActiveDate: lastActiveDate, now: now).count
+    }
+
+    /// バッジ1件ぶんの内容。ROUTINE ページの通知カードにも同じものを表示する。
     /// ① レース日程が期限日数以内  ② ダイエット目標日が期限日数以内
     /// ③ ストリーク中なのに今日まだ活動していない（切れそう）
-    static func badgeCount(streak: Int, lastActiveDate: Date?, now: Date = Date()) -> Int {
+    static func badgeAlerts(streak: Int, lastActiveDate: Date?, now: Date = Date()) -> [BadgeAlert] {
         let cal = Calendar.current
         let today = cal.startOfDay(for: now)
 
-        func isWithinWindow(_ date: Date) -> Bool {
-            guard let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: date)).day else {
-                return false
-            }
-            return days >= 0 && days <= badgeDeadlineWindowDays
+        /// 期限日数以内なら今日からの残り日数を返す（過ぎている・遠い場合は nil）
+        func daysIfWithinWindow(_ date: Date) -> Int? {
+            guard let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: date)).day,
+                  days >= 0, days <= badgeDeadlineWindowDays else { return nil }
+            return days
+        }
+        func remainingText(_ days: Int) -> String { days == 0 ? "今日" : "あと\(days)日" }
+
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "ja_JP")
+        dateFormatter.dateFormat = "M月d日(E)"
+
+        var alerts: [BadgeAlert] = []
+
+        let race = RaceGoalManager.shared.settings
+        if race.isEnabled, let days = daysIfWithinWindow(race.raceDate) {
+            let name = race.raceType == .custom && !race.customName.isEmpty
+                ? race.customName : race.raceType.displayName
+            alerts.append(BadgeAlert(
+                kind: .race,
+                title: "\(race.raceType.emoji) レース \(remainingText(days))",
+                detail: "\(name)（\(dateFormatter.string(from: race.raceDate))）",
+                resolution: "レース当日を過ぎるとバッジは消えます。日程の変更・目標のOFFでも解消できます。"
+            ))
         }
 
-        var count = 0
-        let race = RaceGoalManager.shared.settings
-        if race.isEnabled, isWithinWindow(race.raceDate) { count += 1 }
-        if isWithinWindow(DietGoalManager.shared.settings.targetDate) { count += 1 }
+        let diet = DietGoalManager.shared.settings
+        if let days = daysIfWithinWindow(diet.targetDate) {
+            alerts.append(BadgeAlert(
+                kind: .diet,
+                title: "🎯 ダイエット目標日 \(remainingText(days))",
+                detail: "目標日 \(dateFormatter.string(from: diet.targetDate))",
+                resolution: "目標日を過ぎるとバッジは消えます。目標日の更新でも解消できます。"
+            ))
+        }
 
         let activeToday = lastActiveDate.map { cal.isDate($0, inSameDayAs: now) } ?? false
-        if streak > 0 && !activeToday { count += 1 }
+        if streak > 0 && !activeToday {
+            alerts.append(BadgeAlert(
+                kind: .streak,
+                title: "🔥 \(streak)日連続が途切れそう",
+                detail: "今日はまだ活動の記録がありません。",
+                resolution: "今日のうちにトレーニングなど何か1つ記録すると解消します。"
+            ))
+        }
 
-        return count
+        return alerts
     }
 
     // MARK: - Private helpers

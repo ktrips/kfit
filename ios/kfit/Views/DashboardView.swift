@@ -721,6 +721,8 @@ struct DashboardView: View {
                 } else {
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 10) {
+                            // アプリアイコンの赤いバッジの内容と解消方法（対象が無ければ非表示）
+                            BadgeAlertCard(onRecord: { showRecordMenu = true })
                             dailySetsCard
                             foodLogCard
                             if healthKit.isAvailable && healthKit.isAuthorized && plus.isPlus {

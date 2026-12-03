@@ -37,6 +37,14 @@
 	</array>
 	<key>UIRequiresFullScreen</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.ktrips.kedu.badge-refresh</string>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Duolingo・読書・勉強・語学の記録写真をアップロードするために使用します。</string>
 	<key>NSCameraUsageDescription</key>

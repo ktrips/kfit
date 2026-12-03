@@ -19,6 +19,17 @@ kfit の **TOMO ページ**を独立した iOS アプリとして提供するプ
 | Views | TomoView.swift, FoodView.swift, GoalView.swift, GIFAnimationView.swift, LoginView.swift, MindfulnessSessionView.swift, StandPomodoroView.swift |
 | Components | SharedAppComponents.swift, PremiumBadge.swift, PremiumView.swift |
 
+## 新着バッジ（アプリアイコンの赤い数字）
+
+kedu を離れている間に、Edulingo フィード（Duolingo・読書・勉強・語学）へ新しい投稿が追加されると、アプリアイコンに件数のバッジが付く。kfit・Duolingo・他アプリからの共有はいずれも Firestore の `publicProfiles/{uid}/posts` に載るため、送信元を問わず検知できる（友達の投稿も同じフィードに載るので数える）。
+
+- kedu を開くとバッジが消え、離れた時点が「見た」起点になる（`EduBadgeManager.swift`）
+- バックグラウンド更新（`BGAppRefreshTask`）で件数を数える。実行タイミングは iOS が決める（数十分〜数時間おき）。即時反映にはサイレントプッシュ（FCM）が必要
+- 初回起動時にバッジのみの通知許可を求める（アラート・サウンドは求めない）
+- Info.plist に `UIBackgroundModes: fetch` と `BGTaskSchedulerPermittedIdentifiers`（`com.ktrips.kedu.badge-refresh`）を設定済み
+- 動作確認: 実機で Xcode のデバッグ中に一時停止し、LLDB で次を実行するとバックグラウンド更新を即時起動できる
+  `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.ktrips.kedu.badge-refresh"]`
+
 ## セットアップ手順
 
 ### 1. Xcode でプロジェクトを開く

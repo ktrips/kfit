@@ -28,6 +28,8 @@ struct keduApp: App {
 
     init() {
         FirebaseApp.configure()
+        // アイコンバッジ（新着件数）のバックグラウンド更新タスク。起動完了前に登録が必要。
+        EduBadgeManager.shared.registerBackgroundTask()
         // WatchConnectivity を起動直後に確立する。
         // Watch からの sendMessage でバックグラウンド起動された場合、
         // WindowGroup の .task は実行されないことがあるため、ここで delegate を立てる。
@@ -60,18 +62,33 @@ struct keduApp: App {
                 GIDSignIn.sharedInstance.handle(url)
             }
             .task {
+                // 起動時点で前面なので、バッジを消して「見た」扱いにする
+                EduBadgeManager.shared.appDidBecomeActive()
                 // WatchConnectivity を早期確立（ログイン状態に関わらず）
                 activateWatchSession()
                 // EduLogManager の初期ロードが完了してから送信（1秒後）
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 WatchEduSender.shared.sendCachedItems()
             }
-            .onChange(of: scenePhase) { phase in
+            .onChange(of: scenePhase) { _, phase in
                 // バックグラウンドから復帰するたびに Watch へ最新状態を再送する。
                 // kfit 側で投稿 → kedu を開いた、というフローで Watch を最新化する経路。
                 // （Firestore 再取得は WatchEduSender 側で 20 秒スロットル済み）
                 if phase == .active {
                     WatchEduSender.shared.sendCachedItems()
+                }
+                // アイコンバッジ: 前面でクリア、離れるときに起点を記録して更新を予約
+                switch phase {
+                case .active:     EduBadgeManager.shared.appDidBecomeActive()
+                case .background: EduBadgeManager.shared.appDidEnterBackground()
+                default:          break
+                }
+            }
+            .onChange(of: auth.isSignedIn) { _, signedIn in
+                if signedIn {
+                    EduBadgeManager.shared.userDidSignIn()
+                } else {
+                    EduBadgeManager.shared.userDidSignOut()
                 }
             }
         }

@@ -7,7 +7,7 @@ kfit の **TOMO ページ**を独立した iOS アプリとして提供するプ
 - **TOMOフィード**: kfit でアップロードされた写真・投稿をそのまま閲覧・交流できる
 - **同じ Firebase**: kfit と同一の Firestore データを参照（投稿・写真・ユーザー情報を共有）
 - **同じソースコード**: kfit の各ファイルをそのまま参照（コードの重複なし）
-- **Apple Health 連携**: kfit と同じ HealthKit データソース
+- **HealthKit 非連携**: kedu 単体では HealthKit を使用しない（`HealthKitManagerStub.swift` は共有ファイルの参照を満たすための no-op スタブ）
 
 ## 参照している kfit ファイル（27ファイル）
 
@@ -15,7 +15,7 @@ kfit の **TOMO ページ**を独立した iOS アプリとして提供するプ
 |---------|---------|
 | Extensions | Color+Duo.swift, DebugLog.swift, UIImage+PhotoEnhance.swift |
 | Models | IntakeSettings.swift, DailyIntake.swift, DailyFixedGoals.swift, TimeSlotGoals.swift, HabitStack.swift, DietGoalSettings.swift |
-| Managers | AuthenticationManager.swift, PremiumManager.swift, HealthKitManager.swift, TimeSlotManager.swift, DuolingoTextExtractor.swift, HabitStackManager.swift, NotificationManager.swift, PendingShareProcessor.swift |
+| Managers | AuthenticationManager.swift, PremiumManager.swift, TimeSlotManager.swift, DuolingoTextExtractor.swift, HabitStackManager.swift, NotificationManager.swift, PendingShareProcessor.swift |
 | Views | TomoView.swift, FoodView.swift, GoalView.swift, GIFAnimationView.swift, LoginView.swift, MindfulnessSessionView.swift, StandPomodoroView.swift |
 | Components | SharedAppComponents.swift, PremiumBadge.swift, PremiumView.swift |
 
@@ -33,7 +33,7 @@ open /Users/kenichi.yoshida/Git/kfit/kedu/kedu.xcodeproj
 ### 3. Signing & Capabilities
 - Team: N5H836M425（自動署名）
 - Bundle ID: `com.ktrips.kedu`
-- HealthKit capability を追加（Xcode > Target > Signing & Capabilities）
+- HealthKit capability は不要
 
 ### 4. GoogleService-Info.plist
 - kfit のものをコピー済み（同じ Firebase プロジェクトを使用）
@@ -48,8 +48,8 @@ open /Users/kenichi.yoshida/Git/kfit/kedu/kedu.xcodeproj
 ```
 kedu (独立 iOS アプリ)
 ├── keduApp.swift           ← エントリポイント（Firebase 初期化・認証）
-├── kedu/Info.plist         ← HealthKit・カメラ・Google URL scheme 記述
-├── kedu/kedu.entitlements  ← HealthKit entitlement
+├── kedu/Info.plist         ← カメラ・Google URL scheme 記述
+├── kedu/kedu.entitlements  ← 空（HealthKit entitlement なし）
 ├── GoogleService-Info.plist← Firebase 設定（kfit と同じ）
 └── [kfit ソース参照]
     ├── TomoView.swift      ← メインビュー

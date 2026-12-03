@@ -60,6 +60,10 @@ struct EdulingoView: View {
     // ハンバーガーメニュー
     @State private var showHamburgerMenu = false
 
+    // 単語テスト（Duolingo で投稿した単語を、日本語訳から入力・発話で答える）
+    @State private var showWordQuiz = false
+    @State private var quizWords: [WordQuizWord] = []
+
     // お気に入りフィルター
     @State private var showFavoritesOnly = false
 
@@ -290,6 +294,8 @@ struct EdulingoView: View {
         }
         }
         cachedEduItems = allItems
+        // 単語テストの出題候補（フィルター・並び順に依存しないよう、未フィルター版から作る）
+        quizWords = WordQuizBuilder.words(from: cachedEduItemsUnfiltered)
     }
 
     /// フィルター適用済みアイテム（画面表示用）
@@ -535,6 +541,10 @@ struct EdulingoView: View {
                 Color(UIColor.systemGroupedBackground).ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
+                        wordQuizCard
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+
                         eduRankingSection
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
@@ -740,6 +750,11 @@ struct EdulingoView: View {
             ShareSheet(items: [shareText])
         }
 
+        // 単語テスト
+        .fullScreenCover(isPresented: $showWordQuiz) {
+            WordQuizView(words: quizWords)
+        }
+
         // ハンバーガーメニューシート
         .sheet(isPresented: $showHamburgerMenu) {
             KeduMenuSheet(
@@ -867,6 +882,46 @@ struct EdulingoView: View {
             .frame(height: 48)
         }
         .frame(height: 48)
+    }
+
+    // MARK: - 単語テストカード
+
+    private var wordQuizCard: some View {
+        let count = quizWords.count
+        return Button { showWordQuiz = true } label: {
+            HStack(spacing: 12) {
+                Text("🎯").font(.system(size: 30 * UIScale.font))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("単語テスト")
+                        .font(.system(size: 15 * UIScale.font, weight: .black, design: .rounded))
+                        .foregroundColor(Color.duoDark)
+                    Text(count > 0
+                         ? "\(count)語 ・ 日本語を見て、発話か入力で答えよう"
+                         : "Duolingoの単語を投稿すると、テストが使えます")
+                        .font(.system(size: 11 * UIScale.font, weight: .medium))
+                        .foregroundColor(Color.duoSubtitle)
+                        .lineLimit(2)
+                }
+                Spacer()
+                if count > 0 {
+                    Text("スタート")
+                        .font(.system(size: 13 * UIScale.font, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color(hex: "#58CC02"))
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(14)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color(hex: "#58CC02").opacity(count > 0 ? 0.5 : 0.15), lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(count == 0)
     }
 
     // MARK: - クイックレコードバー

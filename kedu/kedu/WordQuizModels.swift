@@ -1,0 +1,147 @@
+import Foundation
+
+// MARK: - 単語テストの出題データ
+
+/// 1 問分の単語。日本語（出題）を見て、外国語（正解）を入力または発話で答える。
+struct WordQuizWord: Identifiable, Hashable {
+    let id: String
+    /// 出題（日本語訳）
+    let prompt: String
+    /// 正解（外国語）
+    let answer: String
+    let languageCode: String
+    /// 発音記号・ピンイン等（あれば正解の補足として表示）
+    let pronunciation: String?
+    let timestamp: Date
+
+    /// 学習履歴のキー（言語 + 正規化した正解）
+    var statsKey: String {
+        "\(languageCode.prefix(2).lowercased())|\(WordQuizMatcher.normalizedKey(answer))"
+    }
+}
+
+enum WordQuizLanguage {
+    /// 国旗つきの言語名（出題画面の「〇〇語で答えてください」用）
+    static func label(_ code: String) -> String {
+        switch String(code.prefix(2)).lowercased() {
+        case "en": return "🇺🇸 英語"
+        case "zh": return "🇨🇳 中国語"
+        case "fr": return "🇫🇷 フランス語"
+        case "es": return "🇪🇸 スペイン語"
+        case "de": return "🇩🇪 ドイツ語"
+        case "ko": return "🇰🇷 韓国語"
+        case "pt": return "🇧🇷 ポルトガル語"
+        case "it": return "🇮🇹 イタリア語"
+        case "ru": return "🇷🇺 ロシア語"
+        case "ar": return "🇸🇦 アラビア語"
+        case "hi": return "🇮🇳 ヒンディー語"
+        case "nl": return "🇳🇱 オランダ語"
+        case "sv": return "🇸🇪 スウェーデン語"
+        case "tr": return "🇹🇷 トルコ語"
+        case "pl": return "🇵🇱 ポーランド語"
+        case "vi": return "🇻🇳 ベトナム語"
+        case "th": return "🇹🇭 タイ語"
+        case "id": return "🇮🇩 インドネシア語"
+        default:   return "🌐 \(code)"
+        }
+    }
+
+    /// 「〇〇語」だけの短い名前（国旗なし）
+    static func name(_ code: String) -> String {
+        let full = label(code)
+        return full.split(separator: " ").last.map(String.init) ?? full
+    }
+}
+
+// MARK: - 出題する単語の抽出
+
+enum WordQuizBuilder {
+
+    /// 1 つの正解に対する最大文字数（長文は音声認識・入力ともに負担が大きいため除外）
+    private static let maxAnswerLength = 80
+
+    /// 自分が投稿した Duolingo の単語（外国語 + 日本語訳が揃ったもの）を出題候補にする。
+    /// 友達の投稿は含めない。同じ単語は新しい投稿を優先して 1 つにまとめる。
+    static func words(from items: [EduLogHistoryItem]) -> [WordQuizWord] {
+        var byKey: [String: WordQuizWord] = [:]
+
+        func add(id: String, phrase: String?, ja: String?, lang: String?,
+                 pronunciation: String?, timestamp: Date) {
+            let answer = (phrase ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let prompt = (ja ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !answer.isEmpty, !prompt.isEmpty, answer.count <= maxAnswerLength else { return }
+            let code = (lang?.isEmpty == false ? lang! : "en")
+            // 日本語の単語は「日本語を見て日本語で答える」ことになってしまうため対象外
+            guard !code.lowercased().hasPrefix("ja") else { return }
+            let pron = pronunciation?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let word = WordQuizWord(id: id, prompt: prompt, answer: answer, languageCode: code,
+                                    pronunciation: (pron?.isEmpty == false) ? pron : nil,
+                                    timestamp: timestamp)
+            if let existing = byKey[word.statsKey], existing.timestamp >= timestamp { return }
+            byKey[word.statsKey] = word
+        }
+
+        for item in items {
+            if item.id.hasPrefix("friend_") { continue }
+            add(id: item.id, phrase: item.extractedPhrase, ja: item.translationJA,
+                lang: item.extractedLanguageCode, pronunciation: item.pronunciation,
+                timestamp: item.timestamp)
+            // 「単語」タグで生成された関連単語も出題対象にする
+            for (i, related) in (item.relatedWords ?? []).enumerated() {
+                add(id: "\(item.id)#r\(i)", phrase: related.text, ja: related.translationJA,
+                    lang: item.extractedLanguageCode, pronunciation: nil,
+                    timestamp: item.timestamp)
+            }
+        }
+        return byKey.values.sorted { $0.timestamp > $1.timestamp }
+    }
+}
+
+// MARK: - 学習履歴（正解・不正解の回数）
+
+struct WordQuizStats {
+    struct Entry: Codable {
+        var correct = 0
+        var wrong = 0
+        var last = Date.distantPast
+    }
+
+    private static let storageKey = "keduWordQuizStats_v1"
+    private(set) var entries: [String: Entry]
+
+    static func load() -> WordQuizStats {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([String: Entry].self, from: data)
+        else { return WordQuizStats(entries: [:]) }
+        return WordQuizStats(entries: decoded)
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        UserDefaults.standard.set(data, forKey: Self.storageKey)
+    }
+
+    mutating func record(_ word: WordQuizWord, accepted: Bool) {
+        var entry = entries[word.statsKey] ?? Entry()
+        if accepted { entry.correct += 1 } else { entry.wrong += 1 }
+        entry.last = Date()
+        entries[word.statsKey] = entry
+    }
+
+    /// 習熟度（小さいほど優先して出題する）。未出題は 0、間違いが多いほど負、正解が多いほど正。
+    func mastery(of word: WordQuizWord) -> Double {
+        guard let e = entries[word.statsKey] else { return 0 }
+        return Double(e.correct) - 2 * Double(e.wrong)
+    }
+}
+
+// MARK: - 出題プラン
+
+enum WordQuizPlanner {
+    /// 習熟度が低い単語（間違えた・未出題）を優先しつつ、毎回少しずつ顔ぶれが変わるように選ぶ。
+    static func pick(from words: [WordQuizWord], count: Int, stats: WordQuizStats) -> [WordQuizWord] {
+        let scored = words.map { (word: $0, score: stats.mastery(of: $0) + Double.random(in: 0..<2)) }
+        let chosen = scored.sorted { $0.score < $1.score }.prefix(count).map(\.word)
+        return chosen.shuffled()
+    }
+}

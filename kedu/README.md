@@ -30,6 +30,16 @@ kedu を離れている間に、Edulingo フィード（Duolingo・読書・勉�
 - 動作確認: 実機で Xcode のデバッグ中に一時停止し、LLDB で次を実行するとバックグラウンド更新を即時起動できる
   `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.ktrips.kedu.badge-refresh"]`
 
+## 単語テスト
+
+Edulingo 画面上部の「🎯 単語テスト」から開始します。Duolingo で投稿した単語（`extractedPhrase` + `translationJA`、関連単語を含む）が出題対象です。
+
+- 日本語訳が表示され、外国語を **発話（マイク）** または **入力** で答える（Duolingo 風 UI、1回12問）
+- 判定は `WordQuizMatcher`：大文字小文字・全半角・記号を無視、アクセント違い／軽微なタイプミスは「惜しい」として正解扱い、中国語はピンインも許容
+- 正解後は正しい発音を読み上げ。間違えた単語だけの復習も可能
+- 習熟度は端末内（UserDefaults `keduWordQuizStats_v1`）に保存し、苦手な単語を優先出題
+- 必要な権限：マイク・音声認識（`Info.plist`）
+
 ## セットアップ手順
 
 ### 1. Xcode でプロジェクトを開く

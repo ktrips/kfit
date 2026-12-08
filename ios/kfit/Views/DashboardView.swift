@@ -571,6 +571,7 @@ struct DashboardView: View {
     @State private var pendingIntakeAction: (() -> Void)?  // 保留中の記録アクション
     @State private var confirmMessage = ""  // 確認メッセージ
     @State private var showPhotoLog = false  // フォトログモーダル
+    @State private var autoOpenPhotoPickerForPhotoLog = false  // スパイラル食事ノード経由で写真選択を自動起動
     @State private var showMindfulnessSession = false  // アプリ内呼吸セッション
     @State private var showStretchSession = false  // アプリ内ストレッチセッション
     @State private var showStandSession = false  // 20分スタンドポモドーロセッション
@@ -824,6 +825,7 @@ struct DashboardView: View {
                     },
                     onPhotoTap: node.type == .meal ? {
                         selectedMandalaNode = nil
+                        autoOpenPhotoPickerForPhotoLog = true
                         showPhotoLog = true
                     } : node.type == .custom ? {
                         selectedMandalaNode = nil
@@ -842,6 +844,7 @@ struct DashboardView: View {
                     } : nil,
                     isRecordType: node.type == .meal || node.type == .drink,
                     showPhotoButton: node.type != .drink && !isWebPostNode,
+                    photoButtonTitle: node.type == .meal ? "フード写真で記録する" : "写真・コメント・リンクで記録する",
                     onViewRecord: (node.isCompleted && matchingEduItem != nil) ? {
                         selectedMandalaNode = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -864,7 +867,11 @@ struct DashboardView: View {
             .sheet(item: $webPostShareRequest) { req in
                 SystemShareSheet(items: req.items, onComplete: handleWebPostShareResult)
             }
-            .fullScreenCover(isPresented: $showPhotoLog) { PhotoLogView() }
+            .fullScreenCover(isPresented: $showPhotoLog, onDismiss: {
+                autoOpenPhotoPickerForPhotoLog = false
+            }) {
+                PhotoLogView(autoOpenPhotoPicker: autoOpenPhotoPickerForPhotoLog)
+            }
             .sheet(item: $eduPhotoLogNode) { node in
                 let isLearningNode = Self.isLearningCustomNode(node)
                 EduPhotoLogSheet(
@@ -7958,6 +7965,7 @@ private struct GoalCompletionSheet: View {
     var onDrinkComplete: ((Int) -> Void)? = nil  // 水分ノード専用：選択mlを渡す
     var isRecordType: Bool = false
     var showPhotoButton: Bool = true
+    var photoButtonTitle: String = "写真・コメント・リンクで記録する"
     var onViewRecord: (() -> Void)? = nil        // 登録済み記録へのナビゲーション
     var onPostToWeb: (() -> Void)? = nil         // ウェブ投稿ノード専用：スパイラルを画像化して共有シートを開く
 
@@ -8108,7 +8116,7 @@ private struct GoalCompletionSheet: View {
         HStack(spacing: 12) {
             Image(systemName: "camera.fill")
                 .font(.title3)
-            Text("写真・コメント・リンクで記録する")
+            Text(photoButtonTitle)
                 .font(.headline).fontWeight(.black)
             Spacer()
         }

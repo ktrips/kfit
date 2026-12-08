@@ -475,6 +475,8 @@ import SwiftUI
 import PhotosUI
 
 struct PhotoLogView: View {
+    var autoOpenPhotoPicker: Bool = false
+
     @StateObject private var photoLogManager = PhotoLogManager.shared
     @StateObject private var authManager = AuthenticationManager.shared
     @StateObject private var healthKit = HealthKitManager.shared
@@ -485,6 +487,7 @@ struct PhotoLogView: View {
     @State private var analyzedNutrition: AnalyzedNutrition?
     @State private var showCamera = false
     @State private var showPhotoPicker = false
+    @State private var didAutoOpenPhotoPicker = false
     @State private var showError = false
     @State private var errorMessage = ""
     @State private var showErrorSheet = false
@@ -614,6 +617,13 @@ struct PhotoLogView: View {
             }
             .task {
                 llmSettings = await authManager.getLLMSettings()
+            }
+            .onAppear {
+                guard autoOpenPhotoPicker, !didAutoOpenPhotoPicker, selectedImage == nil else { return }
+                didAutoOpenPhotoPicker = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showPhotoPicker = true
+                }
             }
         }
     }

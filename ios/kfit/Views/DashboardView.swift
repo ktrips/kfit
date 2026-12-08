@@ -55,6 +55,22 @@ struct TripleRingSegmentedView: View {
     }
 }
 
+// MARK: - セクションバッジ（FIT / MIND / FOOD の見出し）
+
+private struct SectionBadgeLabel: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 9 * UIScale.font, weight: .black))
+            .foregroundColor(.white)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(color)
+            .cornerRadius(6)
+    }
+}
+
 // MARK: - トリプルリング各セクション
 
 private struct TripleRingFitSection: View {
@@ -724,8 +740,14 @@ struct DashboardView: View {
                         LazyVStack(spacing: 10) {
                             // アプリアイコンの赤いバッジの内容と解消方法（対象が無ければ非表示）
                             BadgeAlertCard(onRecord: { showRecordMenu = true })
-                            dailySetsCard
-                            foodLogCard
+                            // FIT・MIND・FOOD は隙間なく一つのカードにまとめる
+                            VStack(spacing: 0) {
+                                dailySetsCard
+                                foodLogCard
+                            }
+                            .background(Color(.systemBackground))
+                            .cornerRadius(16)
+                            .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
                             if healthKit.isAvailable && healthKit.isAuthorized && plus.isPlus {
                                 tripleRingCard
                             }
@@ -1484,9 +1506,6 @@ struct DashboardView: View {
 
             dailySetsCardButtons
         }
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
     }
 
     // アクティビティ詳細の開閉メッセージ（スパイラル下部・XPバーの上に表示）
@@ -2898,7 +2917,12 @@ struct DashboardView: View {
         let goFit  = { selectedTab = MainMenuTab.goal.rawValue }
         let goFood = { selectedTab = MainMenuTab.food.rawValue }
         let goMind = { selectedTab = MainMenuTab.mind.rawValue }
-        return HStack(spacing: 0) {
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Today Summary")
+                .font(.system(size: 12 * UIScale.font, weight: .black, design: .rounded))
+                .foregroundColor(Color.duoSubtitle)
+                .padding(.horizontal, 10)
+        HStack(spacing: 0) {
             TripleRingFitSection(moveP: moveP, exerciseP: exerciseP, standP: standP,
                                 moveCalories: moveCalories, totalCalories: totalCalories,
                                 onTap: goFit)
@@ -2912,6 +2936,7 @@ struct DashboardView: View {
             TripleRingMindSection(sleepAnalysis: sleepAnalysis,
                                   mindMinutes: mindMinutes,
                                   onTap: goMind)
+        }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
@@ -4796,9 +4821,16 @@ struct DashboardView: View {
 
     private var foodLogCard: some View {
         VStack(spacing: 0) {
+            HStack {
+                SectionBadgeLabel(text: "FOOD", color: Color.duoGreen)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+
             // フォトログボタン
             photoLogButton
-                .padding(.top, 14)
+                .padding(.top, 6)
 
             // 区切り線
             Divider()
@@ -4809,9 +4841,6 @@ struct DashboardView: View {
             // クイックログボタン群
             quickMenuButtons
         }
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
     }
 
     private var photoLogButton: some View {
@@ -6454,6 +6483,13 @@ private struct DailySetsCardButtonsView: View {
             )
 
             // ── マインドフルネス ──────────────────────────────────────────
+            HStack {
+                SectionBadgeLabel(text: "MIND", color: Color(hex: "#CE82FF"))
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+
             HStack(spacing: 8) {
                 compactActionButton(icon: "🧘", label: "1分瞑想",
                                     color: Color.duoPurple, action: onOpenMindfulness)
@@ -6463,7 +6499,7 @@ private struct DailySetsCardButtonsView: View {
                                     color: Color(red: 0.94, green: 0.27, blue: 0.15), action: onOpenStand)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 12)
+            .padding(.top, 6)
             .padding(.bottom, 8)
 
         }
@@ -6652,6 +6688,9 @@ struct TrainingVideoButton: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
+                        if onTapVideo != nil {
+                            SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
+                        }
                         Image(systemName: "play.fill")
                             .font(.system(size: 9 * UIScale.font, weight: .regular))
                             .foregroundColor(Color.duoGreen)
@@ -6691,6 +6730,7 @@ struct TrainingVideoButton: View {
             // 動画本体のタップ開始ボタンと重ならない独立したタップ領域にする
             HStack {
                 if onTapVideo != nil {
+                    SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
                     Text("タップでトレーニング")
                         .font(.system(size: 11 * UIScale.font, weight: .bold, design: .rounded))
                         .foregroundColor(Color.duoGreen)

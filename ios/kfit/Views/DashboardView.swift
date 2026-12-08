@@ -7041,7 +7041,10 @@ private struct MandalaSpiralCard: View {
                 case .mindfulness:    showMindfulnessSession = true
                 case .stretch:        showStretchSession = true
                 case .stand:          showStandSession = true
-                case .sleep, .activity, .steps: break
+                case .sleep:
+                    MindFocus.sleepScore = true
+                    selectedTab = MainMenuTab.mind.rawValue
+                case .activity, .steps: break
                 case .weight:
                     // 記録方法を選択（Withingsを開く / 写真で記録する）
                     showWeightOptions = true

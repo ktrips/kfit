@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// スパイラルの睡眠アイコンから MIND を開いたとき、睡眠スコアまでスクロールするための一度きりの印。
+enum MindFocus {
+    static var sleepScore = false
+}
+
 struct MindView: View {
     private static let hhmm: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
@@ -25,6 +30,16 @@ struct MindView: View {
     @State private var cachedTotalMindfulnessGoal: Int = 0
     @State private var cachedTotalStretch: Int = 0
     @State private var cachedTotalStretchGoal: Int = 0
+
+    private func scrollToSleepScoreIfNeeded(_ proxy: ScrollViewProxy) {
+        guard MindFocus.sleepScore else { return }
+        MindFocus.sleepScore = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo("mindSleepScore", anchor: .top)
+            }
+        }
+    }
 
     private func rebuildMindTotals() {
         cachedTotalMindfulness = healthKit.todayMindfulnessSessions
@@ -53,19 +68,23 @@ struct MindView: View {
             ZStack {
                 Color.duoBg.ignoresSafeArea()
                 if plus.isPlus {
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 16) {
-                            currentStressCard
-                            averageStressCard
-                            sleepScoreCard
-                            suggestionsCard
-                            moominQuoteLinkButton
-                            mindBookSection
-                            Spacer(minLength: 40)
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 16) {
+                                currentStressCard
+                                averageStressCard
+                                sleepScoreCard
+                                    .id("mindSleepScore")
+                                suggestionsCard
+                                moominQuoteLinkButton
+                                mindBookSection
+                                Spacer(minLength: 40)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                            .padding(.bottom, 24)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .padding(.bottom, 24)
+                        .onAppear { scrollToSleepScoreIfNeeded(proxy) }
                     }
                     .refreshable {
                         await healthKit.fetchMindHealth(force: true)

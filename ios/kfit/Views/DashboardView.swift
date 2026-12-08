@@ -748,11 +748,19 @@ struct DashboardView: View {
                             .background(Color(.systemBackground))
                             .cornerRadius(16)
                             .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
-                            if healthKit.isAvailable && healthKit.isAuthorized && plus.isPlus {
-                                tripleRingCard
-                            }
                             if plus.isPlus {
-                                achievementCalendarSection
+                                // Today Summary と Progress を一つのカードにまとめる
+                                VStack(spacing: 0) {
+                                    if healthKit.isAvailable && healthKit.isAuthorized {
+                                        tripleRingCard
+                                        Divider()
+                                            .padding(.horizontal, 12)
+                                    }
+                                    achievementCalendarSection
+                                }
+                                .background(Color(.systemBackground))
+                                .cornerRadius(16)
+                                .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
                             } else {
                                 PlusLockedSection(
                                     features: healthKit.isAvailable && healthKit.isAuthorized
@@ -2939,11 +2947,8 @@ struct DashboardView: View {
         }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
+        .padding(.vertical, 14)
         .padding(.horizontal, 6)
-        .background(Color(.systemBackground))
-        .cornerRadius(14)
-        .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
     }
 
     // MARK: - FITカード（アクティビティリング + 体重・セット数）
@@ -4252,7 +4257,7 @@ struct DashboardView: View {
     }
 
     private var achievementCalendarSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             // ── 週次ヘッダー（前週・翌週ナビゲーション）──
             HStack(spacing: 6) {
                 Text(isCurrentAchievementWeek
@@ -4271,7 +4276,8 @@ struct DashboardView: View {
                 }
                 .disabled(isCurrentAchievementWeek)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
 
             VStack(spacing: 0) {
                 // ── 週次（月〜日）──
@@ -4377,9 +4383,6 @@ struct DashboardView: View {
                     }
                 }
             }
-            .background(Color(.systemBackground))
-            .cornerRadius(16)
-            .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
         }
         .task {
             await loadWeeklyAchievementIfNeeded()
@@ -6725,10 +6728,10 @@ struct TrainingVideoButton: View {
     private var trainingVideoExpanded: some View {
         let video = currentVideo
         let count = max(playlist.count, 1)
-        return VStack(spacing: 6) {
-            // ヘッダー行。ROUTIN（onTapVideo != nil）では「動画は隠す」をここに配置し、
-            // 動画本体のタップ開始ボタンと重ならない独立したタップ領域にする
-            HStack {
+        return VStack(alignment: .leading, spacing: 6) {
+            // ヘッダー行。MIND・FOOD と左端を揃え、ROUTIN（onTapVideo != nil）では
+            // 「動画は隠す」を右端に配置して動画本体のタップ開始ボタンと重ならないようにする
+            HStack(spacing: 6) {
                 if onTapVideo != nil {
                     SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
                     Text("タップでトレーニング")
@@ -6751,31 +6754,34 @@ struct TrainingVideoButton: View {
                         .foregroundColor(Color.duoSubtitle)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
 
-            Group {
-                if let onTapVideo {
-                    Button(action: onTapVideo) { videoGIFBody(video) }
-                        .buttonStyle(.plain)
-                } else {
-                    videoGIFBody(video)
+            VStack(spacing: 6) {
+                Group {
+                    if let onTapVideo {
+                        Button(action: onTapVideo) { videoGIFBody(video) }
+                            .buttonStyle(.plain)
+                    } else {
+                        videoGIFBody(video)
+                    }
+                }
+
+                if onTapVideo == nil {
+                    HStack {
+                        Spacer()
+                        hideVideoButton
+                    }
+                    .padding(.top, 2)
                 }
             }
-
-            if onTapVideo == nil {
-                HStack {
-                    Spacer()
-                    hideVideoButton
-                }
-                .padding(.top, 2)
-            }
+            .frame(maxWidth: .infinity)
+            .padding(8)
+            .padding(.horizontal, 8)
+            .background(Color.white.opacity(0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 16)
         }
-        .frame(maxWidth: .infinity)
-        .padding(8)
-        .padding(.horizontal, 8)
-        .background(Color.white.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 16)
         .transition(.opacity.combined(with: .scale(scale: 0.97)))
     }
 

@@ -4160,12 +4160,15 @@ struct DashboardView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// 「Month 平均66% 782XP」
+    /// 「Month 平均66% Pts 782XP」
     private var monthStatLine: some View {
         HStack(spacing: 3) {
             Text("Month").foregroundColor(Color.duoSubtitle)
             if let avg = visibleMonthAverageAchievementPercent {
                 Text("平均\(avg)%").foregroundColor(Color.duoGreen)
+            }
+            if visibleMonthXPTotal != nil {
+                Text("Pts").foregroundColor(Color.duoSubtitle)
             }
             if let monthXP = visibleMonthXPTotal {
                 Text("\(monthXP)XP").foregroundColor(Color.duoOrange)
@@ -4225,8 +4228,8 @@ struct DashboardView: View {
                      : "📅 \(Self.weekRangeFmt.string(from: currentWeekDates.first ?? achievementWeekAnchor))〜\(Self.weekRangeFmt.string(from: currentWeekDates.last ?? achievementWeekAnchor))")
                     .font(.caption).fontWeight(.bold).foregroundColor(Color.duoSubtitle)
                     .lineLimit(1).minimumScaleFactor(0.8)
-                weekStatLine
                 Spacer(minLength: 4)
+                weekStatLine
                 Button { changeAchievementWeek(by: -1) } label: {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).foregroundColor(Color.duoSubtitle)
                 }
@@ -4277,8 +4280,8 @@ struct DashboardView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    monthStatLine
                     Spacer(minLength: 4)
+                    monthStatLine
                     HStack(spacing: 3) {
                         Text("Total").foregroundColor(Color.duoSubtitle)
                         Text("\(authManager.userProfile?.totalPoints ?? 0)XP").foregroundColor(Color.duoOrange)

@@ -7044,7 +7044,12 @@ private struct MandalaSpiralCard: View {
                 case .sleep:
                     MindFocus.sleepScore = true
                     selectedTab = MainMenuTab.mind.rawValue
-                case .activity, .steps: break
+                case .activity:
+                    FitFocus.target = .activity
+                    selectedTab = MainMenuTab.goal.rawValue
+                case .steps:
+                    FitFocus.target = .steps
+                    selectedTab = MainMenuTab.goal.rawValue
                 case .weight:
                     // 記録方法を選択（Withingsを開く / 写真で記録する）
                     showWeightOptions = true

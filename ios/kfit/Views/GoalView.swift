@@ -2,6 +2,12 @@ import SwiftUI
 import UIKit
 import Combine
 
+/// スパイラルの歩数・アクティビティから FIT を開いたとき、対応するカードまでスクロールするための一度きりの印。
+enum FitFocus {
+    enum Target { case activity, steps }
+    static var target: Target?
+}
+
 struct GoalView: View {
     @Binding var selectedTab: Int
     @Binding var showRecordMenu: Bool
@@ -100,6 +106,17 @@ struct GoalView: View {
     private var totalTrainingSets: Int { cachedTotalTrainingSets }
     private var totalTrainingGoalSets: Int { cachedTotalTrainingGoalSets }
 
+    private func scrollToFitFocusIfNeeded(_ proxy: ScrollViewProxy) {
+        guard let target = FitFocus.target else { return }
+        FitFocus.target = nil
+        let id = target == .steps ? "fitSteps" : "fitActivity"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(id, anchor: .top)
+            }
+        }
+    }
+
     private func rebuildTrainingTotals() {
         cachedTotalTrainingSets = TimeSlot.allCases.reduce(0) { $0 + countSetsInTimeSlot($1) }
         cachedTotalTrainingGoalSets = TimeSlot.allCases.reduce(0) { sum, slot in
@@ -123,6 +140,7 @@ struct GoalView: View {
         NavigationView {
             ZStack {
                 Color.duoBg.ignoresSafeArea()
+                ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 16) {
                             goalHeroCard
@@ -144,6 +162,7 @@ struct GoalView: View {
                                 todayActivityCard
                                 activityHistoryExpandable
                             }
+                            .id("fitActivity")
                             .background(Color(.systemBackground))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 2)
@@ -208,6 +227,8 @@ struct GoalView: View {
                         weeklyBaseXP = max(0, fetchedWeeklyXP - exercises.reduce(0) { $0 + $1.points })
                         recalcXPTotals()
                     }
+                    .onAppear { scrollToFitFocusIfNeeded(proxy) }
+                }
             }
             .navigationBarHidden(true)
             .safeAreaInset(edge: .top, spacing: 0) { fitHeader }
@@ -997,6 +1018,7 @@ struct GoalView: View {
                 }
 
                 goalStepsProgressBar
+                    .id("fitSteps")
                 goalBurnedCaloriesBar
 
                 GoalCalorieBalanceBarCard(

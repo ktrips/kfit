@@ -4848,7 +4848,10 @@ struct DashboardView: View {
 
     private var photoLogButton: some View {
         let recentPhotos = photoLogManager.history.prefix(3).compactMap { $0.smallThumbnail }
-        return Button(action: { showPhotoLog = true }) {
+        return Button(action: {
+            autoOpenPhotoPickerForPhotoLog = true  // 押したらアルバムの写真選択を自動で開く
+            showPhotoLog = true
+        }) {
             HStack(spacing: 16) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16)

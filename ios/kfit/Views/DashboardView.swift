@@ -2926,10 +2926,23 @@ struct DashboardView: View {
         let goFood = { selectedTab = MainMenuTab.food.rawValue }
         let goMind = { selectedTab = MainMenuTab.mind.rawValue }
         return VStack(alignment: .leading, spacing: 4) {
-            Text("Today Summary")
-                .font(.system(size: 12 * UIScale.font, weight: .black, design: .rounded))
-                .foregroundColor(Color.duoSubtitle)
-                .padding(.horizontal, 10)
+            // 左にアイコンと「Today」、その右に「Pts ◯XP」（今日のXP）
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 12 * UIScale.font, weight: .bold))
+                    .foregroundColor(Color.duoGreen)
+                Text("Today")
+                    .font(.system(size: 12 * UIScale.font, weight: .black, design: .rounded))
+                    .foregroundColor(Color.duoSubtitle)
+                HStack(spacing: 3) {
+                    Text("Pts").foregroundColor(Color.duoSubtitle)
+                    Text("\(totalXP)XP").foregroundColor(Color.duoOrange)
+                }
+                .font(.system(size: 11 * UIScale.font, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
         HStack(spacing: 0) {
             TripleRingFitSection(moveP: moveP, exerciseP: exerciseP, standP: standP,
                                 moveCalories: moveCalories, totalCalories: totalCalories,

@@ -2926,21 +2926,25 @@ struct DashboardView: View {
         let goFood = { selectedTab = MainMenuTab.food.rawValue }
         let goMind = { selectedTab = MainMenuTab.mind.rawValue }
         return VStack(alignment: .leading, spacing: 4) {
-            // 左にアイコンと「Today」、その右に「Pts ◯XP」（今日のXP）
+            // 左に「Today」、右寄せで連続記録の日数・今日の到達度・Pts ◯XP
             HStack(spacing: 6) {
-                Image(systemName: "calendar")
-                    .font(.system(size: 12 * UIScale.font, weight: .bold))
-                    .foregroundColor(Color.duoGreen)
                 Text("Today")
                     .font(.system(size: 12 * UIScale.font, weight: .black, design: .rounded))
                     .foregroundColor(Color.duoSubtitle)
-                HStack(spacing: 3) {
-                    Text("Pts").foregroundColor(Color.duoSubtitle)
-                    Text("\(totalXP)XP").foregroundColor(Color.duoOrange)
+                Spacer(minLength: 4)
+                HStack(spacing: 5) {
+                    Text("🔥\(authManager.userProfile?.streak ?? 0)日")
+                        .foregroundColor(Color.duoOrange)
+                    Text("\(computeTodayProgressPercent())%")
+                        .foregroundColor(Color.duoGreen)
+                    HStack(spacing: 2) {
+                        Text("Pts").foregroundColor(Color.duoSubtitle)
+                        Text("\(totalXP)XP").foregroundColor(Color.duoOrange)
+                    }
                 }
-                .font(.system(size: 11 * UIScale.font, weight: .bold, design: .rounded))
+                .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
-                Spacer(minLength: 0)
+                .minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 10)
         HStack(spacing: 0) {
@@ -4274,8 +4278,8 @@ struct DashboardView: View {
             // ── 週次ヘッダー（前週・翌週ナビゲーション）──
             HStack(spacing: 6) {
                 Text(isCurrentAchievementWeek
-                     ? "📅 Progress"
-                     : "📅 \(Self.weekRangeFmt.string(from: currentWeekDates.first ?? achievementWeekAnchor))〜\(Self.weekRangeFmt.string(from: currentWeekDates.last ?? achievementWeekAnchor))")
+                     ? "Progress"
+                     : "\(Self.weekRangeFmt.string(from: currentWeekDates.first ?? achievementWeekAnchor))〜\(Self.weekRangeFmt.string(from: currentWeekDates.last ?? achievementWeekAnchor))")
                     .font(.caption).fontWeight(.bold).foregroundColor(Color.duoSubtitle)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
@@ -6729,16 +6733,6 @@ struct TrainingVideoButton: View {
             }
 
             if showTrainingVideo {
-                // FITバッジは動画ボックスの外・左端に置き、MIND/FOODバッジと左位置をそろえる
-                if onTapVideo != nil {
-                    HStack {
-                        SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 10)
-                    .padding(.bottom, 2)
-                }
                 trainingVideoExpanded
                 // タイマーは展開中かつ表示中のみ View ツリーに存在させ、常時発火を防ぐ
                 if isActive {
@@ -6759,6 +6753,7 @@ struct TrainingVideoButton: View {
             // 「動画は隠す」を右端に配置して動画本体のタップ開始ボタンと重ならないようにする
             HStack(spacing: 6) {
                 if onTapVideo != nil {
+                    SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
                     Text("タップでトレーニング")
                         .font(.system(size: 11 * UIScale.font, weight: .bold, design: .rounded))
                         .foregroundColor(Color.duoGreen)

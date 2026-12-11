@@ -6716,6 +6716,16 @@ struct TrainingVideoButton: View {
             }
 
             if showTrainingVideo {
+                // FITバッジは動画ボックスの外・左端に置き、MIND/FOODバッジと左位置をそろえる
+                if onTapVideo != nil {
+                    HStack {
+                        SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 2)
+                }
                 trainingVideoExpanded
                 // タイマーは展開中かつ表示中のみ View ツリーに存在させ、常時発火を防ぐ
                 if isActive {
@@ -6736,7 +6746,6 @@ struct TrainingVideoButton: View {
             // 「動画は隠す」を右端に配置して動画本体のタップ開始ボタンと重ならないようにする
             HStack(spacing: 6) {
                 if onTapVideo != nil {
-                    SectionBadgeLabel(text: "FIT", color: Color(hex: "#FF9600"))
                     Text("タップでトレーニング")
                         .font(.system(size: 11 * UIScale.font, weight: .bold, design: .rounded))
                         .foregroundColor(Color.duoGreen)

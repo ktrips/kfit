@@ -12,7 +12,7 @@ func languageFlag(_ code: String) -> String {
     case "fr":                        return "🇫🇷"
     case "es":                        return "🇪🇸"
     case "de":                        return "🇩🇪"
-    case "pt":                        return "🇵🇹"
+    case "pt":                        return "🇧🇷"
     case "it":                        return "🇮🇹"
     case "ru":                        return "🇷🇺"
     case "ar":                        return "🇸🇦"
@@ -23,7 +23,7 @@ func languageFlag(_ code: String) -> String {
 func languageLabel(_ code: String) -> String {
     switch code {
     case "zh", "zh-Hans", "cmn-Hans": return "中国語"
-    case "zh-Hant":                   return "中国語（繁体）"
+    case "zh-Hant":                   return "中国語"
     case "ko":                        return "韓国語"
     case "fr":                        return "フランス語"
     case "es":                        return "スペイン語"

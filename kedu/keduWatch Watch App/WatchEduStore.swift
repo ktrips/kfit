@@ -79,7 +79,6 @@ class WatchEduStore: NSObject, ObservableObject {
     private let cacheKey = "watchEduItems_v5"  // v5: exampleTexts 配列対応
     private var syncTimeoutTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
-    private var activationRetryCount = 0
 
     override init() {
         super.init()

@@ -163,12 +163,9 @@ final class EduBadgeManager {
 
     // MARK: - 新着件数の取得（Firestore）
 
-    /// Edulingo フィードに載る投稿か（EdulingoView.fetchMyOwnPosts と同じ判定）。
+    /// Edulingo フィードに載る投稿か（`EduPostUtils` に委譲）。
     nonisolated static func isEduActivity(_ rawName: String) -> Bool {
-        let name = rawName.trimmingCharacters(in: .whitespaces)
-        return name.localizedCaseInsensitiveContains("Duolingo")
-            || name == "読書" || name == "勉強"
-            || name.contains("語学")
+        EduPostUtils.isEduActivity(rawName)
     }
 
     /// 自分と友達の publicProfiles/{uid}/posts から、`since` より後の学習投稿を数える。

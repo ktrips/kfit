@@ -21,35 +21,39 @@ struct WordQuizWord: Identifiable, Hashable {
 }
 
 enum WordQuizLanguage {
-    /// 国旗つきの言語名（出題画面の「〇〇語で答えてください」用）
+    /// `LanguageUtils` で未定義の追加言語（単語テスト用）
+    private static let extraLanguages: [String: (flag: String, name: String)] = [
+        "hi": ("🇮🇳", "ヒンディー語"),
+        "nl": ("🇳🇱", "オランダ語"),
+        "sv": ("🇸🇪", "スウェーデン語"),
+        "tr": ("🇹🇷", "トルコ語"),
+        "pl": ("🇵🇱", "ポーランド語"),
+        "vi": ("🇻🇳", "ベトナム語"),
+        "th": ("🇹🇭", "タイ語"),
+        "id": ("🇮🇩", "インドネシア語"),
+    ]
+
+    /// 国旗つきの言語名（出題画面・言語選択チップ用）
     static func label(_ code: String) -> String {
-        switch String(code.prefix(2)).lowercased() {
-        case "en": return "🇺🇸 英語"
-        case "zh": return "🇨🇳 中国語"
-        case "fr": return "🇫🇷 フランス語"
-        case "es": return "🇪🇸 スペイン語"
-        case "de": return "🇩🇪 ドイツ語"
-        case "ko": return "🇰🇷 韓国語"
-        case "pt": return "🇧🇷 ポルトガル語"
-        case "it": return "🇮🇹 イタリア語"
-        case "ru": return "🇷🇺 ロシア語"
-        case "ar": return "🇸🇦 アラビア語"
-        case "hi": return "🇮🇳 ヒンディー語"
-        case "nl": return "🇳🇱 オランダ語"
-        case "sv": return "🇸🇪 スウェーデン語"
-        case "tr": return "🇹🇷 トルコ語"
-        case "pl": return "🇵🇱 ポーランド語"
-        case "vi": return "🇻🇳 ベトナム語"
-        case "th": return "🇹🇭 タイ語"
-        case "id": return "🇮🇩 インドネシア語"
-        default:   return "🌐 \(code)"
+        let prefix2 = String(code.prefix(2)).lowercased()
+        if let extra = extraLanguages[prefix2] {
+            return "\(extra.flag) \(extra.name)"
         }
+        // LanguageUtils の共通定義を利用（en / zh / zh-Hant / ko / fr / es / de / pt / it / ru / ar）
+        if prefix2 == "en" || ["zh", "cm", "ko", "fr", "es", "de", "pt", "it", "ru", "ar"].contains(prefix2) {
+            return "\(languageFlag(code)) \(languageLabel(code))"
+        }
+        return "🌐 \(code)"
     }
 
     /// 「〇〇語」だけの短い名前（国旗なし）
     static func name(_ code: String) -> String {
-        let full = label(code)
-        return full.split(separator: " ").last.map(String.init) ?? full
+        let prefix2 = String(code.prefix(2)).lowercased()
+        if let extra = extraLanguages[prefix2] { return extra.name }
+        if prefix2 == "en" || ["zh", "cm", "ko", "fr", "es", "de", "pt", "it", "ru", "ar"].contains(prefix2) {
+            return languageLabel(code)
+        }
+        return code
     }
 }
 

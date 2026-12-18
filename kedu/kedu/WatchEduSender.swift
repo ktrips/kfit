@@ -271,38 +271,11 @@ extension WatchEduSender {
                 .getDocuments() else { return }
 
             let fetched: [EduLogHistoryItem] = snap.documents.compactMap { doc in
-                let data = doc.data()
-                let name = (data["activityName"] as? String ?? "")
-                    .trimmingCharacters(in: .whitespaces)
-                // 教育コンテンツのみ（EdulingoView.fetchMyOwnPosts と同じ判定）
-                let isEdu = name.localizedCaseInsensitiveContains("Duolingo")
-                    || name == "読書" || name == "勉強" || name == "語学"
-                    || name.contains("語学")
-                guard isEdu else { return nil }
-
-                var item = EduLogHistoryItem(
-                    activityName: name,
-                    activityEmoji: data["activityEmoji"] as? String ?? "",
-                    comment: data["comment"] as? String ?? "",
-                    authorName: data["authorName"] as? String ?? "",
-                    isPublic: true
+                EduPostUtils.parseOwnPost(
+                    documentID: doc.documentID,
+                    data: doc.data(),
+                    includeFullDetails: false
                 )
-                let baseId = (data["id"] as? String) ?? doc.documentID
-                item.id = "own_\(baseId)"
-                item.timestamp = (data["timestamp"] as? Timestamp)?.dateValue() ?? Date()
-                item.extractedPhrase = data["extractedPhrase"] as? String
-                item.extractedLanguageCode = data["extractedLanguageCode"] as? String
-                item.translationJA = data["translationJA"] as? String
-                item.exampleSentences = {
-                    guard let raw = data["exampleSentences"] as? [[String: Any]],
-                          let d = try? JSONSerialization.data(withJSONObject: raw),
-                          let decoded = try? JSONDecoder().decode([ExampleSentence].self, from: d)
-                    else { return nil }
-                    return decoded
-                }()
-                item.sharedTitle = data["sharedTitle"] as? String
-                item.sharedUrl   = data["sharedUrl"]   as? String
-                return item
             }
             guard !fetched.isEmpty else { return }
             self.sendEduItems(fetched)

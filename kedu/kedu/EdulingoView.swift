@@ -218,13 +218,7 @@ struct EdulingoView: View {
     // MARK: - 教育コンテンツ判定
 
     private func isEduItem(_ item: EduLogHistoryItem) -> Bool {
-        let name = item.activityName.trimmingCharacters(in: .whitespaces)
-        if name == "体重ログ" || name == "食事ログ" { return false }
-        if name == "日記" || name == "フォト日記" { return false }
-        if name.localizedCaseInsensitiveContains("Duolingo") { return true }
-        if name == "読書" || name == "勉強" || name == "語学" { return true }
-        if name.contains("語学") { return true }
-        return false
+        EduPostUtils.isEduActivity(item.activityName)
     }
 
     private func categoryInfo(for item: EduLogHistoryItem) -> (label: String, emoji: String) {
@@ -363,49 +357,7 @@ struct EdulingoView: View {
             .getDocuments() else { return }
 
         let fetched: [EduLogHistoryItem] = snap.documents.compactMap { doc in
-            let data = doc.data()
-            let activityName  = data["activityName"]  as? String ?? ""
-            let activityEmoji = data["activityEmoji"] as? String ?? ""
-
-            // 教育コンテンツのみ
-            let nameL = activityName.trimmingCharacters(in: .whitespaces)
-            let isEdu = nameL.localizedCaseInsensitiveContains("Duolingo")
-                     || nameL == "読書" || nameL == "勉強" || nameL == "語学"
-                     || nameL.contains("語学")
-            guard isEdu else { return nil }
-
-            var item = EduLogHistoryItem(
-                activityName: activityName,
-                activityEmoji: activityEmoji,
-                comment: data["comment"] as? String ?? "",
-                authorName: data["authorName"] as? String ?? "",
-                authorPhotoURL: data["authorPhotoURL"] as? String ?? "",
-                isPublic: true
-            )
-            // data["id"] = ローカルのitem.id(UUID)。documentIDが自動生成IDの旧形式と互換性を持つ
-            let baseId = (data["id"] as? String) ?? doc.documentID
-            item.id = "own_\(baseId)"
-            item.timestamp = (data["timestamp"] as? Timestamp)?.dateValue() ?? Date()
-            item.likeCount = data["likeCount"] as? Int ?? 0
-            item.thumbnailData = (data["thumbnail"] as? String).flatMap { Data(base64Encoded: $0) }
-            item.extractedPhrase = data["extractedPhrase"] as? String
-            item.extractedLanguageCode = data["extractedLanguageCode"] as? String
-            item.translationJA = data["translationJA"] as? String
-            item.pronunciation = data["pronunciation"] as? String
-            item.grammarNote = data["grammarNote"] as? String
-            item.mistakeNote = data["mistakeNote"] as? String
-            item.exampleSentences = {
-                guard let raw = data["exampleSentences"] as? [[String: Any]],
-                      let d = try? JSONSerialization.data(withJSONObject: raw),
-                      let decoded = try? JSONDecoder().decode([ExampleSentence].self, from: d)
-                else { return nil }
-                return decoded
-            }()
-            item.sharedUrl         = data["sharedUrl"]         as? String
-            item.sharedTitle       = data["sharedTitle"]       as? String
-            item.sharedDescription = data["sharedDescription"] as? String
-            item.sharedImageURL    = data["sharedImageURL"]    as? String
-            return item
+            EduPostUtils.parseOwnPost(documentID: doc.documentID, data: doc.data())
         }
         myOwnPosts = fetched
     }
@@ -445,27 +397,7 @@ struct EdulingoView: View {
         return order.map { FeedDay(id: $0, items: dict[$0]!) }
     }
 
-    // MARK: - 時刻表示
-
-    private func relativeTimeString(_ date: Date) -> String {
-        let diff = -date.timeIntervalSinceNow
-        if diff < 60 { return "たった今" }
-        if diff < 3600 { return "\(Int(diff / 60))分前" }
-        if diff < 86400 { return "\(Int(diff / 3600))時間前" }
-        if diff < 86400 * 7 { return "\(Int(diff / 86400))日前" }
-        return Self.relativeShortFormatter.string(from: date)
-    }
-
     // MARK: - 週次ランキング計算
-
-    /// 今週月曜 00:00 を返す
-    private func thisMonday() -> Date {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
-        let weekday = cal.component(.weekday, from: today)
-        let daysSinceMon = weekday == 1 ? 6 : weekday - 2
-        return cal.date(byAdding: .day, value: -daysSinceMon, to: today) ?? today
-    }
 
     /// 1日1投稿以上を連続した日数（今日から遡る）
     private func calcStreak(posts: [EduLogHistoryItem]) -> Int {
@@ -487,7 +419,7 @@ struct EdulingoView: View {
 
     /// 今週月曜 00:00 以降に絞った Edu ランキングエントリー（投稿 × 10pt + 連続日数）
     private var weeklyEduRanking: [EduRankEntry] {
-        let monday = thisMonday()
+        let monday = Calendar.current.mondayStart(for: Date())
         let myUID = Auth.auth().currentUser?.uid ?? ""
         let myName = AuthenticationManager.shared.userProfile?.username
             ?? UserDefaults.standard.string(forKey: "cachedCurrentUserName") ?? ""
@@ -747,7 +679,7 @@ struct EdulingoView: View {
         }
         // シェアシート（未登録ユーザー招待用）
         .sheet(isPresented: $showShareSheet) {
-            ShareSheet(items: [shareText])
+            SystemShareSheet(items: [shareText])
         }
 
         // 単語テスト
@@ -957,33 +889,6 @@ struct EdulingoView: View {
         quizSelection = WordQuizSelection(languageCode: languageCode, words: words)
     }
 
-    // MARK: - クイックレコードバー
-
-    private var quickRecordBar: some View {
-        HStack(spacing: 10) {
-            ForEach(eduQuickRecords) { rec in
-                Button { eduRecordTarget = rec } label: {
-                    VStack(spacing: 3) {
-                        ZStack {
-                            Circle()
-                                .fill(rec.color.opacity(0.15))
-                                .frame(width: 48, height: 48)
-                                .overlay(Circle().stroke(rec.color.opacity(0.3), lineWidth: 1.5))
-                            Text(rec.emoji)
-                                .font(.system(size: 22 * UIScale.font))
-                        }
-                        Text(rec.label)
-                            .font(.system(size: 9 * UIScale.font, weight: .semibold))
-                            .foregroundColor(Color.duoSubtitle)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
     // MARK: - ランキングセクション
 
     private var eduRankingSection: some View {
@@ -1113,7 +1018,7 @@ struct EdulingoView: View {
     /// 指定ユーザーの今週のカテゴリ別・日付別EDU pt内訳
     private func eduRankDetail(for entry: EduRankEntry) -> some View {
         let cal = Calendar.current
-        let monday = thisMonday()
+        let monday = Calendar.current.mondayStart(for: Date())
         let today = cal.startOfDay(for: Date())
         let weekday = cal.component(.weekday, from: today)
         let daysSinceMon = weekday == 1 ? 6 : weekday - 2
@@ -1651,7 +1556,6 @@ struct EdulingoView: View {
         let langCode   = item.extractedLanguageCode ?? ""
         let phrase     = item.extractedPhrase ?? ""
         let isSpeaking = speakingCardId == item.id
-        let isFav      = isFavoriteItem(item)
 
         return VStack(alignment: .leading, spacing: 0) {
             // ── ヘッダー（アバター・名前・言語バッジ・再生ボタン・カテゴリ・メニュー）──────────
@@ -2257,16 +2161,6 @@ struct KeduMenuSheet: View {
         }
         .frame(maxWidth: .infinity)
     }
-}
-
-// MARK: - ShareSheet
-
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - EduPointsSummarySheet

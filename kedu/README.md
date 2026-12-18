@@ -9,15 +9,15 @@ kfit の **TOMO ページ**を独立した iOS アプリとして提供するプ
 - **同じソースコード**: kfit の各ファイルをそのまま参照（コードの重複なし）
 - **HealthKit 非連携**: kedu 単体では HealthKit を使用しない（`HealthKitManagerStub.swift` は共有ファイルの参照を満たすための no-op スタブ）
 
-## 参照している kfit ファイル（27ファイル）
+## 参照している kfit ファイル（25ファイル）
 
 | カテゴリ | ファイル |
 |---------|---------|
-| Extensions | Color+Duo.swift, DebugLog.swift, UIImage+PhotoEnhance.swift |
-| Models | IntakeSettings.swift, DailyIntake.swift, DailyFixedGoals.swift, TimeSlotGoals.swift, HabitStack.swift, DietGoalSettings.swift |
-| Managers | AuthenticationManager.swift, PremiumManager.swift, TimeSlotManager.swift, DuolingoTextExtractor.swift, HabitStackManager.swift, NotificationManager.swift, PendingShareProcessor.swift |
-| Views | TomoView.swift, FoodView.swift, GoalView.swift, GIFAnimationView.swift, LoginView.swift, MindfulnessSessionView.swift, StandPomodoroView.swift |
-| Components | SharedAppComponents.swift, PremiumBadge.swift, PremiumView.swift |
+| Extensions | Color+Duo.swift, DebugLog.swift, UIImage+PhotoEnhance.swift, AsyncTimeout.swift, Calendar+Week.swift, LanguageUtils.swift |
+| Models | IntakeSettings.swift, DailyIntake.swift, TimeSlotGoals.swift, DietGoalSettings.swift, RaceGoalSettings.swift |
+| Managers | AuthenticationManager.swift, PremiumManager.swift, TimeSlotManager.swift, DuolingoTextExtractor.swift, NotificationManager.swift, PendingShareProcessor.swift, EduLogManager.swift |
+| Views | TomoView.swift, LoopingVideoView.swift, PremiumView.swift |
+| Components | SharedAppComponents.swift, SharedFeedViews.swift, SharedEduViews.swift, PremiumBadge.swift |
 
 ## 新着バッジ（アプリアイコンの赤い数字）
 
@@ -74,10 +74,8 @@ kedu (独立 iOS アプリ)
 ├── kedu/kedu.entitlements  ← 空（HealthKit entitlement なし）
 ├── GoogleService-Info.plist← Firebase 設定（kfit と同じ）
 └── [kfit ソース参照]
-    ├── TomoView.swift      ← メインビュー
-    ├── FoodView.swift      ← 食事写真詳細
-    ├── GoalView.swift      ← FIT写真詳細
-    └── ...全マネージャー・モデル
+    ├── TomoView.swift      ← 共有フィード・詳細シート
+    └── ...各種マネージャー・モデル・共有コンポーネント
 ```
 
 ## データ共有の仕組み

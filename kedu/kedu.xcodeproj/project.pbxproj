@@ -16,9 +16,7 @@
 		CCDD00000000000000000035 /* UIImage+PhotoEnhance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000034 /* UIImage+PhotoEnhance.swift */; };
 		CCDD00000000000000000037 /* IntakeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000036 /* IntakeSettings.swift */; };
 		CCDD00000000000000000039 /* DailyIntake.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000038 /* DailyIntake.swift */; };
-		CCDD0000000000000000003B /* DailyFixedGoals.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000003A /* DailyFixedGoals.swift */; };
 		CCDD0000000000000000003D /* TimeSlotGoals.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000003C /* TimeSlotGoals.swift */; };
-		CCDD0000000000000000003F /* HabitStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000003E /* HabitStack.swift */; };
 		CCDD00000000000000000041 /* DietGoalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000040 /* DietGoalSettings.swift */; };
 		CCDD000000000000000000F3 /* RaceGoalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD000000000000000000F2 /* RaceGoalSettings.swift */; };
 		CCDD000000000000000000F5 /* LoopingVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD000000000000000000F4 /* LoopingVideoView.swift */; };
@@ -27,21 +25,15 @@
 		CCDD000000000000000000F1 /* AsyncTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD000000000000000000F0 /* AsyncTimeout.swift */; };
 		CCDD00000000000000000049 /* TimeSlotManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000048 /* TimeSlotManager.swift */; };
 		CCDD0000000000000000004B /* DuolingoTextExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000004A /* DuolingoTextExtractor.swift */; };
-		CCDD0000000000000000004D /* HabitStackManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000004C /* HabitStackManager.swift */; };
 		CCDD0000000000000000004F /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000004E /* NotificationManager.swift */; };
 		CCDD00000000000000000051 /* PendingShareProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000050 /* PendingShareProcessor.swift */; };
 		CCDD00000000000000000053 /* TomoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000052 /* TomoView.swift */; };
-		CCDD0000000000000000005B /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000005A /* LoginView.swift */; };
-		CCDD0000000000000000005D /* MindfulnessSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000005C /* MindfulnessSessionView.swift */; };
-		CCDD0000000000000000005F /* StandPomodoroView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000005E /* StandPomodoroView.swift */; };
 		CCDD00000000000000000061 /* SharedAppComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000060 /* SharedAppComponents.swift */; };
 		CCDD00000000000000000071 /* SharedFeedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000070 /* SharedFeedViews.swift */; };
 		CCDD00000000000000000073 /* Calendar+Week.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000072 /* Calendar+Week.swift */; };
 		CCDD00000000000000000063 /* PremiumBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000062 /* PremiumBadge.swift */; };
 		CCDD00000000000000000065 /* PremiumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000064 /* PremiumView.swift */; };
 		CCDD00000000000000000067 /* LanguageUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000066 /* LanguageUtils.swift */; };
-		CCDD00000000000000000069 /* HealthUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00000000000000000068 /* HealthUtils.swift */; };
-		CCDD0000000000000000006B /* LinkMetadataFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000006A /* LinkMetadataFetcher.swift */; };
 		CCDD0000000000000000006D /* EduLogManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000006C /* EduLogManager.swift */; };
 		CCDD0000000000000000006F /* SharedEduViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD0000000000000000006E /* SharedEduViews.swift */; };
 /* End PBXBuildFile section */
@@ -74,9 +66,7 @@
 		CCDD00000000000000000034 /* UIImage+PhotoEnhance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UIImage+PhotoEnhance.swift"; path = "../ios/kfit/Extensions/UIImage+PhotoEnhance.swift"; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000036 /* IntakeSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = IntakeSettings.swift; path = ../ios/kfit/Models/IntakeSettings.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000038 /* DailyIntake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailyIntake.swift; path = ../ios/kfit/Models/DailyIntake.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000003A /* DailyFixedGoals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailyFixedGoals.swift; path = ../ios/kfit/Models/DailyFixedGoals.swift; sourceTree = SOURCE_ROOT; };
 		CCDD0000000000000000003C /* TimeSlotGoals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TimeSlotGoals.swift; path = ../ios/kfit/Models/TimeSlotGoals.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000003E /* HabitStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HabitStack.swift; path = ../ios/kfit/Models/HabitStack.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000040 /* DietGoalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DietGoalSettings.swift; path = ../ios/kfit/Models/DietGoalSettings.swift; sourceTree = SOURCE_ROOT; };
 		CCDD000000000000000000F2 /* RaceGoalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RaceGoalSettings.swift; path = ../ios/kfit/Models/RaceGoalSettings.swift; sourceTree = SOURCE_ROOT; };
 		CCDD000000000000000000F4 /* LoopingVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LoopingVideoView.swift; path = ../ios/kfit/Views/LoopingVideoView.swift; sourceTree = SOURCE_ROOT; };
@@ -85,21 +75,15 @@
 		CCDD000000000000000000F0 /* AsyncTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AsyncTimeout.swift; path = ../ios/kfit/Extensions/AsyncTimeout.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000048 /* TimeSlotManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TimeSlotManager.swift; path = ../ios/kfit/Managers/TimeSlotManager.swift; sourceTree = SOURCE_ROOT; };
 		CCDD0000000000000000004A /* DuolingoTextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DuolingoTextExtractor.swift; path = ../ios/kfit/Managers/DuolingoTextExtractor.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000004C /* HabitStackManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HabitStackManager.swift; path = ../ios/kfit/Managers/HabitStackManager.swift; sourceTree = SOURCE_ROOT; };
 		CCDD0000000000000000004E /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotificationManager.swift; path = ../ios/kfit/Managers/NotificationManager.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000050 /* PendingShareProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PendingShareProcessor.swift; path = ../ios/kfit/Managers/PendingShareProcessor.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000052 /* TomoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TomoView.swift; path = ../ios/kfit/Views/TomoView.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000005A /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LoginView.swift; path = ../ios/kfit/Views/LoginView.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000005C /* MindfulnessSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MindfulnessSessionView.swift; path = ../ios/kfit/Views/MindfulnessSessionView.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000005E /* StandPomodoroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StandPomodoroView.swift; path = ../ios/kfit/Views/StandPomodoroView.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000060 /* SharedAppComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharedAppComponents.swift; path = ../ios/kfit/Views/Components/SharedAppComponents.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000070 /* SharedFeedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharedFeedViews.swift; path = ../ios/kfit/Views/Components/SharedFeedViews.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000072 /* Calendar+Week.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Calendar+Week.swift"; path = "../ios/kfit/Extensions/Calendar+Week.swift"; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000062 /* PremiumBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PremiumBadge.swift; path = ../ios/kfit/Views/Components/PremiumBadge.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000064 /* PremiumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PremiumView.swift; path = ../ios/kfit/Views/PremiumView.swift; sourceTree = SOURCE_ROOT; };
 		CCDD00000000000000000066 /* LanguageUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LanguageUtils.swift; path = ../ios/kfit/Extensions/LanguageUtils.swift; sourceTree = SOURCE_ROOT; };
-		CCDD00000000000000000068 /* HealthUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HealthUtils.swift; path = ../ios/kfit/Extensions/HealthUtils.swift; sourceTree = SOURCE_ROOT; };
-		CCDD0000000000000000006A /* LinkMetadataFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LinkMetadataFetcher.swift; path = ../ios/kfit/Managers/LinkMetadataFetcher.swift; sourceTree = SOURCE_ROOT; };
 		CCDD0000000000000000006C /* EduLogManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EduLogManager.swift; path = ../ios/kfit/Managers/EduLogManager.swift; sourceTree = SOURCE_ROOT; };
 		CCDD0000000000000000006E /* SharedEduViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharedEduViews.swift; path = ../ios/kfit/Views/Components/SharedEduViews.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -208,9 +192,7 @@
 				CCDD00000000000000000034 /* UIImage+PhotoEnhance.swift */,
 				CCDD00000000000000000036 /* IntakeSettings.swift */,
 				CCDD00000000000000000038 /* DailyIntake.swift */,
-				CCDD0000000000000000003A /* DailyFixedGoals.swift */,
 				CCDD0000000000000000003C /* TimeSlotGoals.swift */,
-				CCDD0000000000000000003E /* HabitStack.swift */,
 				CCDD00000000000000000040 /* DietGoalSettings.swift */,
 				CCDD000000000000000000F2 /* RaceGoalSettings.swift */,
 				CCDD000000000000000000F4 /* LoopingVideoView.swift */,
@@ -219,13 +201,9 @@
 				CCDD000000000000000000F0 /* AsyncTimeout.swift */,
 				CCDD00000000000000000048 /* TimeSlotManager.swift */,
 				CCDD0000000000000000004A /* DuolingoTextExtractor.swift */,
-				CCDD0000000000000000004C /* HabitStackManager.swift */,
 				CCDD0000000000000000004E /* NotificationManager.swift */,
 				CCDD00000000000000000050 /* PendingShareProcessor.swift */,
 				CCDD00000000000000000052 /* TomoView.swift */,
-				CCDD0000000000000000005A /* LoginView.swift */,
-				CCDD0000000000000000005C /* MindfulnessSessionView.swift */,
-				CCDD0000000000000000005E /* StandPomodoroView.swift */,
 				CCDD00000000000000000060 /* SharedAppComponents.swift */,
 				CCDD0000000000000000006E /* SharedEduViews.swift */,
 				CCDD00000000000000000070 /* SharedFeedViews.swift */,
@@ -233,8 +211,6 @@
 				CCDD00000000000000000062 /* PremiumBadge.swift */,
 				CCDD00000000000000000064 /* PremiumView.swift */,
 				CCDD00000000000000000066 /* LanguageUtils.swift */,
-				CCDD00000000000000000068 /* HealthUtils.swift */,
-				CCDD0000000000000000006A /* LinkMetadataFetcher.swift */,
 				CCDD0000000000000000006C /* EduLogManager.swift */,
 			);
 			name = "kfit Shared Files";
@@ -436,9 +412,7 @@
 				CCDD00000000000000000035 /* UIImage+PhotoEnhance.swift in Sources */,
 				CCDD00000000000000000037 /* IntakeSettings.swift in Sources */,
 				CCDD00000000000000000039 /* DailyIntake.swift in Sources */,
-				CCDD0000000000000000003B /* DailyFixedGoals.swift in Sources */,
 				CCDD0000000000000000003D /* TimeSlotGoals.swift in Sources */,
-				CCDD0000000000000000003F /* HabitStack.swift in Sources */,
 				CCDD00000000000000000041 /* DietGoalSettings.swift in Sources */,
 				CCDD000000000000000000F3 /* RaceGoalSettings.swift in Sources */,
 				CCDD000000000000000000F5 /* LoopingVideoView.swift in Sources */,
@@ -447,13 +421,9 @@
 				CCDD000000000000000000F1 /* AsyncTimeout.swift in Sources */,
 				CCDD00000000000000000049 /* TimeSlotManager.swift in Sources */,
 				CCDD0000000000000000004B /* DuolingoTextExtractor.swift in Sources */,
-				CCDD0000000000000000004D /* HabitStackManager.swift in Sources */,
 				CCDD0000000000000000004F /* NotificationManager.swift in Sources */,
 				CCDD00000000000000000051 /* PendingShareProcessor.swift in Sources */,
 				CCDD00000000000000000053 /* TomoView.swift in Sources */,
-				CCDD0000000000000000005B /* LoginView.swift in Sources */,
-				CCDD0000000000000000005D /* MindfulnessSessionView.swift in Sources */,
-				CCDD0000000000000000005F /* StandPomodoroView.swift in Sources */,
 				CCDD00000000000000000061 /* SharedAppComponents.swift in Sources */,
 				CCDD0000000000000000006F /* SharedEduViews.swift in Sources */,
 				CCDD00000000000000000071 /* SharedFeedViews.swift in Sources */,
@@ -461,8 +431,6 @@
 				CCDD00000000000000000063 /* PremiumBadge.swift in Sources */,
 				CCDD00000000000000000065 /* PremiumView.swift in Sources */,
 				CCDD00000000000000000067 /* LanguageUtils.swift in Sources */,
-				CCDD00000000000000000069 /* HealthUtils.swift in Sources */,
-				CCDD0000000000000000006B /* LinkMetadataFetcher.swift in Sources */,
 				CCDD0000000000000000006D /* EduLogManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

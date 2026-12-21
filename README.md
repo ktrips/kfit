@@ -207,10 +207,7 @@ open kfit.xcworkspace
 # Cmd+R
 ```
 
-**重要**: `WatchHealthKitManager.swift`をXcodeで手動追加
-```bash
-./ADD_WATCH_HEALTHKIT.sh  # ヘルパースクリプト
-```
+**重要**: `WatchHealthKitManager.swift`をXcodeで手動追加（ヘルパースクリプトは廃止済み）
 
 詳細: [XCODE_SETUP.md](XCODE_SETUP.md)
 
@@ -541,7 +538,7 @@ npm run type-check   # TypeScript
 npm run lint         # ESLint
 
 # iOS
-./ADD_WATCH_HEALTHKIT.sh  # Watch設定
+# Watch設定：WatchHealthKitManager.swift は Xcode で手動追加（XCODE_SETUP.md 参照）
 ```
 
 ---

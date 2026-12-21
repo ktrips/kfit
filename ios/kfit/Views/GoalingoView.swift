@@ -54,9 +54,7 @@ struct GoalingoView: View {
         f.dateFormat = "yyyy/M/d"
         return f
     }()
-    private static let HHmmFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
-    }()
+    private static let HHmmFmt: DateFormatter = DateFormatter.kfitHHmm
     private static let MdFmt: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "ja_JP")
@@ -615,40 +613,12 @@ struct GoalingoView: View {
     }
 
     private func loadTodayWeekdayGoal() {
-        if let data = UserDefaults.standard.data(forKey: "dailyFixedGoals_v1"),
-           let saved = try? JSONDecoder().decode(DailyFixedGoals.self, from: data) {
-            dailyFixedGoals = saved
-        }
-        guard let data = UserDefaults.standard.data(forKey: "weekdayGoals_v1"),
-              let goals = try? JSONDecoder().decode([WeekdayGoal].self, from: data) else {
-            todayWeekdayGoal = nil
-            return
-        }
-        let weekday = Calendar.current.component(.weekday, from: Date())
-        let mapped = weekday == 1 ? 7 : weekday - 1
-        todayWeekdayGoal = goals.first(where: { $0.weekday == mapped && $0.hasAnyGoal })
+        if let saved = DailyFixedGoals.loadSaved() { dailyFixedGoals = saved }
+        todayWeekdayGoal = WeekdayGoal.todayFromDefaults()
     }
 
     private func countSetsInTimeSlot(_ slot: TimeSlot) -> Int {
-        let calendar = Calendar.current
-        let slotExercises = todayExercises
-            .filter { ex in
-                let hour = calendar.component(.hour, from: ex.timestamp)
-                return hour >= slot.startHour && hour < slot.endHour
-            }
-            .sorted { $0.timestamp < $1.timestamp }
-        guard !slotExercises.isEmpty else { return 0 }
-        var sessionCount = 0
-        var lastTime: Date? = nil
-        for ex in slotExercises {
-            if let last = lastTime, ex.timestamp.timeIntervalSince(last) <= 30 * 60 {
-                // same session
-            } else {
-                sessionCount += 1
-            }
-            lastTime = ex.timestamp
-        }
-        return sessionCount
+        slot.workoutSessionCount(in: todayExercises)
     }
 
     private func metricColumn(label: String, weightVal: String, fatVal: String?, color: Color) -> some View {

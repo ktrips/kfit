@@ -74,6 +74,29 @@ enum TimeSlot: String, Codable, CaseIterable {
         let hour = Calendar.current.component(.hour, from: Date())
         return forHour(hour)
     }
+
+    /// この時間帯に行った運動の「セッション数」。30分以内の連続記録は1セッションとして数える
+    /// （GoalView / GoalingoView に重複していた集計を集約）
+    func workoutSessionCount(in exercises: [CompletedExercise], calendar: Calendar = .current) -> Int {
+        let slotExercises = exercises
+            .filter { ex in
+                let hour = calendar.component(.hour, from: ex.timestamp)
+                return hour >= startHour && hour < endHour
+            }
+            .sorted { $0.timestamp < $1.timestamp }
+        guard !slotExercises.isEmpty else { return 0 }
+        var sessionCount = 0
+        var lastTime: Date? = nil
+        for ex in slotExercises {
+            if let last = lastTime, ex.timestamp.timeIntervalSince(last) <= 30 * 60 {
+                // same session
+            } else {
+                sessionCount += 1
+            }
+            lastTime = ex.timestamp
+        }
+        return sessionCount
+    }
 }
 
 // MARK: - カスタムアクティビティ

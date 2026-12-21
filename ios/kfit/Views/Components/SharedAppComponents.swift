@@ -591,7 +591,7 @@ final class LinkMetadataFetcher: ObservableObject {
             if let imgUrl = meta.imageURL, let iurl = URL(string: imgUrl),
                let (imgData, _) = try? await URLSession.shared.data(from: iurl),
                let img = UIImage(data: imgData) {
-                meta.thumbnailImage = resized(img, maxPixel: 180)
+                meta.thumbnailImage = img.downscaled(maxDimension: 180, pixelScale: nil)
             }
             cache[urlString] = meta
         } catch {
@@ -654,14 +654,6 @@ final class LinkMetadataFetcher: ObservableObject {
          .replacingOccurrences(of: "&nbsp;", with: " ")
     }
 
-    private func resized(_ img: UIImage, maxPixel: CGFloat) -> UIImage {
-        let long = max(img.size.width, img.size.height)
-        guard long > maxPixel else { return img }
-        let scale = maxPixel / long
-        let newSize = CGSize(width: img.size.width * scale, height: img.size.height * scale)
-        let renderer = UIGraphicsImageRenderer(size: newSize)
-        return renderer.image { _ in img.draw(in: CGRect(origin: .zero, size: newSize)) }
-    }
 }
 
 extension LinkMetadataFetcher {

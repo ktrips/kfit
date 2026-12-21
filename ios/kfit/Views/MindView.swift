@@ -1401,10 +1401,7 @@ struct MindView: View {
     }
 
     private func loadDailyFixedGoals() {
-        if let data = UserDefaults.standard.data(forKey: "dailyFixedGoals_v1"),
-           let saved = try? JSONDecoder().decode(DailyFixedGoals.self, from: data) {
-            dailyFixedGoals = saved
-        }
+        if let saved = DailyFixedGoals.loadSaved() { dailyFixedGoals = saved }
     }
 
     // MARK: - MINDサマリー行

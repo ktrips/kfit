@@ -193,9 +193,7 @@ struct HistoryView: View {
         }
     }
 
-    private static let hhmmFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
-    }()
+    private static let hhmmFmt: DateFormatter = DateFormatter.kfitHHmm
 
     private func timeString(_ date: Date) -> String {
         Self.hhmmFmt.string(from: date)

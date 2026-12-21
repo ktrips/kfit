@@ -730,31 +730,6 @@ struct TimeSlotGoalsView: View {
     }
 }
 
-// MARK: - Circular Progress View
-
-struct CircularProgressView: View {
-    let progress: Double
-    let isCompleted: Bool
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Color(.systemGray5), lineWidth: 4)
-                .frame(width: 44, height: 44)
-
-            Circle()
-                .trim(from: 0, to: progress)
-                .stroke(isCompleted ? Color.duoGreen : Color.duoOrange, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                .frame(width: 44, height: 44)
-                .rotationEffect(.degrees(-90))
-
-            Text("\(Int(progress * 100))%")
-                .font(.system(size: 10 * UIScale.font, weight: .bold))
-                .foregroundColor(isCompleted ? Color.duoGreen : Color.duoDark)
-        }
-    }
-}
-
 // MARK: - TimeSlot Mandala Color
 
 extension TimeSlot {

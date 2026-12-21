@@ -467,9 +467,7 @@ struct VideoCarouselTicker: View {
 struct DashboardView: View {
 
     // DateFormatter は生成コストが高いため static で一度だけ生成
-    private static let hhmm: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
-    }()
+    private static let hhmm: DateFormatter = DateFormatter.kfitHHmm
     private static let hm: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "H:mm"; return f
     }()
@@ -5785,20 +5783,9 @@ struct DashboardView: View {
     ]
 
     private func loadTodayWeekdayGoal() {
-        // 毎日の設定を読み込む
-        if let data = UserDefaults.standard.data(forKey: "dailyFixedGoals_v1"),
-           let saved = try? JSONDecoder().decode(DailyFixedGoals.self, from: data) {
-            dailyFixedGoals = saved
-        }
-        // 曜日毎の目標を読み込む
-        guard let data = UserDefaults.standard.data(forKey: "weekdayGoals_v1"),
-              let goals = try? JSONDecoder().decode([WeekdayGoal].self, from: data) else {
-            todayWeekdayGoal = nil
-            return
-        }
-        let weekday = Calendar.current.component(.weekday, from: Date())
-        let mapped = weekday == 1 ? 7 : weekday - 1  // Calendar: 1=Sun,2=Mon→ 1=月,...,7=日
-        todayWeekdayGoal = goals.first(where: { $0.weekday == mapped && $0.hasAnyGoal })
+        // 毎日の設定と、今日の曜日目標を読み込む（共通処理は DailyFixedGoals / WeekdayGoal 側）
+        if let saved = DailyFixedGoals.loadSaved() { dailyFixedGoals = saved }
+        todayWeekdayGoal = WeekdayGoal.todayFromDefaults()
     }
 
     private func refreshFromHealthKit() async {
@@ -7494,105 +7481,6 @@ private struct WeeklyDayBarView: View {
     }
 }
 
-private struct WeeklyCalorieCard: View {
-    let data: [DailyCalorieBalance]
-    var dailyGoal: Int = -150  // DietGoalManager から渡される（デフォルト -150）
-
-    private let halfBarH: CGFloat = 32
-    private var weeklyGoal: Int { dailyGoal * 7 }
-
-    private func statusBadge(weekTotal: Int) -> (label: String, color: Color) {
-        let today = Calendar.current.startOfDay(for: Date())
-        let daysElapsed = max(1, data.filter { Calendar.current.startOfDay(for: $0.date) <= today }.count)
-        let expected = daysElapsed * dailyGoal
-        if weekTotal <= weeklyGoal       { return ("達成！", Color.duoGreen) }
-        if weekTotal <= expected         { return ("順調", Color(hex: "#1CB0F6")) }
-        if weekTotal < expected / 2      { return ("注意", Color(hex: "#FF9600")) }
-        return ("危険", Color(hex: "#FF4B4B"))
-    }
-
-    var body: some View {
-        let weekTotal = data.reduce(0) { $0 + $1.balance }
-        let weightImpactKg = Double(weekTotal) / 7700.0
-        let maxAbs = max(data.map { abs($0.balance) }.max() ?? 0, 300)
-        let badge = statusBadge(weekTotal: weekTotal)
-
-        // 月曜比の体重差分
-        let mondayMass = data.first?.bodyMass
-        let latestMass = data.last(where: { $0.bodyMass != nil })?.bodyMass
-        let massDiff: Double? = (mondayMass != nil && latestMass != nil) ? latestMass! - mondayMass! : nil
-        let diffColor: Color = (massDiff ?? 0) < 0 ? Color.duoGreen
-            : (massDiff ?? 0) > 0 ? Color(hex: "#FF4B4B")
-            : Color.duoSubtitle
-
-        VStack(alignment: .leading, spacing: 10) {
-            // ヘッダー
-            HStack(spacing: 6) {
-                Image(systemName: "chart.bar.fill")
-                    .font(.system(size: 11 * UIScale.font, weight: .bold))
-                    .foregroundColor(Color(hex: "#FF9600"))
-                Text("週間カロリー")
-                    .font(.system(size: 11 * UIScale.font, weight: .black))
-                    .foregroundColor(Color.duoDark)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text((weekTotal >= 0 ? "+" : "") + "\(weekTotal) kcal")
-                            .font(.system(size: 12 * UIScale.font, weight: .black))
-                            .foregroundColor(weekTotal > 0 ? Color(hex: "#FF4B4B") : Color.duoGreen)
-                        Text(badge.label)
-                            .font(.system(size: 9 * UIScale.font, weight: .black))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(badge.color)
-                            .cornerRadius(6)
-                    }
-                    HStack(spacing: 5) {
-                        Text((weightImpactKg >= 0 ? "+" : "") + String(format: "%.2f", weightImpactKg) + " kg")
-                            .font(.system(size: 10 * UIScale.font, weight: .bold))
-                            .foregroundColor(weightImpactKg > 0 ? Color(hex: "#FF4B4B").opacity(0.8) : Color.duoGreen.opacity(0.8))
-                        if let diff = massDiff {
-                            Text((diff >= 0 ? "+" : "") + String(format: "%.1f", diff) + "kg")
-                                .font(.system(size: 9 * UIScale.font, weight: .bold))
-                                .foregroundColor(diffColor)
-                                .padding(.horizontal, 5).padding(.vertical, 2)
-                                .background(diffColor.opacity(0.1))
-                                .cornerRadius(5)
-                        }
-                    }
-                }
-            }
-
-            // 日別バー
-            HStack(alignment: .center, spacing: 4) {
-                ForEach(data) { day in
-                    WeeklyDayBarView(day: day, maxAbs: maxAbs, halfBarH: halfBarH)
-                }
-            }
-
-            // 凡例
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 1).fill(Color.duoGreen.opacity(0.85)).frame(width: 10, height: 4)
-                    Text("消費オーバー").font(.system(size: 9 * UIScale.font)).foregroundColor(Color.duoSubtitle)
-                }
-                HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 1).fill(Color(hex: "#FF4B4B").opacity(0.75)).frame(width: 10, height: 4)
-                    Text("摂取オーバー").font(.system(size: 9 * UIScale.font)).foregroundColor(Color.duoSubtitle)
-                }
-                Spacer()
-                Text("目標: 1日-\(abs(dailyGoal))kcal")
-                    .font(.system(size: 9 * UIScale.font))
-                    .foregroundColor(Color.duoSubtitle)
-            }
-        }
-        .padding(12)
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
-    }
-}
-
 // MARK: - MindfulnessSessionView + StretchSessionVideo → Views/MindfulnessSessionView.swift に移動
 
 // MARK: - PFCミニリング（P=赤, F=オレンジ, C=緑）
@@ -7688,44 +7576,6 @@ struct SleepMiniRingView: View {
                 .minimumScaleFactor(0.4)
         }
         .frame(width: diameter, height: diameter)
-    }
-}
-
-private struct DailyGoalPickerButton: View {
-    let emoji: String
-    let name: String
-    let isDone: Bool
-    let onComplete: () -> Void
-
-    @State private var showSheet = false
-
-    var body: some View {
-        Button {
-            showSheet = true
-        } label: {
-            ZStack(alignment: .bottomTrailing) {
-                Text(emoji).font(.system(size: 22 * UIScale.font))
-                Circle()
-                    .fill(isDone ? Color.duoGreen : Color.duoRed)
-                    .frame(width: 8, height: 8)
-                    .offset(x: 2, y: 2)
-            }
-            .frame(width: 32, height: 32)
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showSheet) {
-            GoalCompletionSheet(
-                emoji: emoji,
-                name: name,
-                isDone: isDone,
-                onComplete: {
-                    onComplete()
-                    showSheet = false
-                }
-            )
-            .presentationDetents([.height(290)])
-            .presentationDragIndicator(.visible)
-        }
     }
 }
 

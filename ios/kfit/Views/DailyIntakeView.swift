@@ -397,11 +397,7 @@ struct DailyIntakeView: View {
     }
 
     // DateFormatter は生成コストが高いため static で一度だけ生成
-    private static let hhmmFmt: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
+    private static let hhmmFmt: DateFormatter = DateFormatter.kfitHHmm
 
     private func timeString(_ date: Date) -> String {
         Self.hhmmFmt.string(from: date)
@@ -1541,21 +1537,9 @@ struct ImagePicker: UIViewControllerRepresentable {
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
             if let image = info[.originalImage] as? UIImage {
-                parent.selectedImage = resized(image)
+                parent.selectedImage = image.downscaled()
             }
             parent.dismiss()
-        }
-
-        private func resized(_ image: UIImage, maxDimension: CGFloat = 1440) -> UIImage {
-            let size = image.size
-            let maxSide = max(size.width, size.height)
-            guard maxSide > maxDimension else { return image }
-            let scale = maxDimension / maxSide
-            let newSize = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
-            return renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: newSize)) }
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
@@ -1596,26 +1580,12 @@ struct PHPhotoPicker: UIViewControllerRepresentable {
             provider.loadObject(ofClass: UIImage.self) { image, _ in
                 DispatchQueue.main.async {
                     if let uiImage = image as? UIImage {
-                        self.parent.selectedImage = self.resized(uiImage)
+                        self.parent.selectedImage = uiImage.downscaled()
                     }
                 }
             }
         }
 
-        private func resized(_ image: UIImage, maxDimension: CGFloat = 1440) -> UIImage {
-            let size = image.size
-            let maxSide = max(size.width, size.height)
-            guard maxSide > maxDimension else { return image }
-            let scale = maxDimension / maxSide
-            let newSize = CGSize(
-                width: (size.width * scale).rounded(),
-                height: (size.height * scale).rounded()
-            )
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
-            return renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: newSize)) }
-        }
     }
 }
 

@@ -9,6 +9,29 @@ extension UIImage {
             self.draw(in: CGRect(origin: .zero, size: size))
         }
     }
+
+    /// 長辺が maxDimension を超える場合だけ縮小した UIImage を返す（超えなければ self）
+    /// - pixelScale: 描画スケール。nil のときは画面スケールを使う
+    /// （DailyIntakeView と SharedAppComponents に重複していた処理を集約）
+    func downscaled(maxDimension: CGFloat = 1440, pixelScale: CGFloat? = 1) -> UIImage {
+        let maxSide = max(size.width, size.height)
+        guard maxSide > maxDimension else { return self }
+        let scale = maxDimension / maxSide
+        let newSize = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        if let pixelScale { format.scale = pixelScale }
+        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
+        return renderer.image { _ in self.draw(in: CGRect(origin: .zero, size: newSize)) }
+    }
+}
+
+extension DateFormatter {
+    /// "HH:mm" 形式の時刻表示用フォーマッタ（Views ごとに生成していたものを共有）
+    static let kfitHHmm: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
 }
 
 /// アプリ全体のUIスケール設定。

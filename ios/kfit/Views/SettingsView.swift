@@ -935,10 +935,7 @@ struct SettingsView: View {
     // MARK: - 毎日の設定 永続化
 
     private func loadDailyFixedGoals() {
-        if let data = UserDefaults.standard.data(forKey: "dailyFixedGoals_v1"),
-           let saved = try? JSONDecoder().decode(DailyFixedGoals.self, from: data) {
-            dailyFixedGoals = saved
-        }
+        if let saved = DailyFixedGoals.loadSaved() { dailyFixedGoals = saved }
         // FOODタブの表示は「毎日の設定 > 食事の記録」に追従させる
         foodTabVisible = dailyFixedGoals.foodEnabled
     }

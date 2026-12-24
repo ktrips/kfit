@@ -1,0 +1,218 @@
+@charset "UTF-8";
+
+/* =========================================================
+ * 日本語 EPUB / Kindle 用 組版スタイルシート
+ * - 禁則処理（句読点・閉じ括弧の行頭禁止、開き括弧の行末禁止）
+ * - 両端揃え・適切な行間・段落字下げ
+ * - 見出し・図表・引用の改ページ制御
+ * ========================================================= */
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "游明朝", serif;
+  font-size: 1em;
+  line-height: 1.75;
+  color: #1a1a1a;
+  margin: 0;
+  padding: 0 0.6em;
+
+  /* 禁則処理（句読点・括弧が行頭/行末に来ないようにする） */
+  line-break: strict;
+  -webkit-line-break: strict;
+  -epub-line-break: strict;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hanging-punctuation: allow-end;
+
+  /* 両端揃え */
+  text-align: justify;
+  text-justify: inter-ideograph;
+
+  /* 孤立行防止 */
+  orphans: 2;
+  widows: 2;
+}
+
+/* 段落 */
+p {
+  margin: 0 0 0.7em 0;
+  text-indent: 1em;
+}
+
+/* 見出し直後・区切り直後・引用内・リスト内・図表内の段落は字下げしない */
+h1 + p,
+h2 + p,
+h3 + p,
+h4 + p,
+hr + p,
+blockquote p,
+li p,
+figure p,
+figcaption,
+td p,
+th p {
+  text-indent: 0;
+}
+
+/* 見出し */
+h1, h2, h3, h4 {
+  font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", "游ゴシック", sans-serif;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  text-indent: 0;
+  break-after: avoid;
+  page-break-after: avoid;
+  -webkit-column-break-after: avoid;
+}
+
+h1 {
+  font-size: 1.55em;
+  margin: 1.4em 0 0.7em 0;
+  padding-bottom: 0.3em;
+  border-bottom: 2px solid #2c3e50;
+}
+
+h2 {
+  font-size: 1.3em;
+  margin: 1.6em 0 0.65em 0;
+  padding-left: 0.55em;
+  border-left: 4px solid #2c3e50;
+}
+
+h3 {
+  font-size: 1.1em;
+  margin: 1.25em 0 0.45em 0;
+  color: #2c3e50;
+}
+
+h4 {
+  font-size: 1.02em;
+  margin: 1em 0 0.35em 0;
+}
+
+/* 区切り線 */
+hr {
+  border: none;
+  border-top: 1px solid #cccccc;
+  margin: 1.4em 0;
+}
+
+/* 箇条書き・番号付きリスト */
+ul, ol {
+  margin: 0.5em 0 0.9em 0;
+  padding-left: 1.6em;
+}
+
+li {
+  margin: 0.25em 0;
+  line-height: 1.7;
+}
+
+/* 引用・コラム枠 */
+blockquote {
+  margin: 0.9em 0;
+  padding: 0.7em 1em;
+  background-color: #f6f8fa;
+  border-left: 3px solid #5c7cfa;
+  font-size: 0.95em;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* 強調 */
+strong {
+  font-weight: 700;
+}
+
+/* 表 */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1em 0;
+  font-size: 0.88em;
+  line-height: 1.5;
+  text-align: left;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+th, td {
+  border: 1px solid #d0d7de;
+  padding: 0.45em 0.55em;
+  vertical-align: top;
+}
+
+th {
+  background-color: #f0f3f6;
+  font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  font-weight: 700;
+}
+
+/* 画像・キャプション */
+figure {
+  margin: 1em auto;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.4em auto;
+}
+
+figcaption {
+  font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  font-size: 0.85em;
+  color: #555555;
+  text-align: center;
+  margin-top: 0.35em;
+  line-height: 1.45;
+}
+
+/* コード */
+code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background-color: #f3f4f6;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+pre {
+  background-color: #f3f4f6;
+  padding: 0.7em 0.9em;
+  overflow-x: auto;
+  font-size: 0.85em;
+  line-height: 1.5;
+  text-align: left;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+pre code {
+  background-color: transparent;
+  padding: 0;
+}
+
+/* 目次 */
+nav#toc ol,
+nav#toc ul {
+  list-style: none;
+  padding-left: 1em;
+}
+
+nav#toc a {
+  text-decoration: none;
+  color: #1a1a1a;
+}

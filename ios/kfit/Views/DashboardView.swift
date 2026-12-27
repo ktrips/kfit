@@ -668,6 +668,7 @@ struct DashboardView: View {
             }
             .onReceive(Self.widgetSyncTimer) { _ in
                 Task { await periodicWidgetSync() }
+                Task { await checkXPostGoals() }
                 let h = Calendar.current.component(.hour,   from: Date())
                 let m = Calendar.current.component(.minute, from: Date())
                 cachedNowDecimal = Double(h) + Double(m) / 60.0
@@ -714,6 +715,7 @@ struct DashboardView: View {
             await timeSlotManager.loadTodayProgress()
             // 今日の Edu 記録があればスパイラルを自動完了
             await autoCompleteDuolingoIfNeeded()
+            await checkXPostGoals()
         }
     }
 
@@ -6125,6 +6127,13 @@ struct DashboardView: View {
         await timeSlotManager.recordMindfulnessCompleted(at: timeSlot)
     }
 
+    /// 「X更新」項目を今日の X 投稿で自動完了し、完了したらスパイラルを更新する
+    private func checkXPostGoals() async {
+        if await XPostChecker.shared.checkTodayGoals() {
+            recomputeMandalaNodes()
+        }
+    }
+
     private func handleScenePhaseChange(_ newPhase: ScenePhase) {
         if newPhase == .active {
             let cal = Calendar.current
@@ -6137,8 +6146,11 @@ struct DashboardView: View {
                     await timeSlotManager.loadTodayProgress(syncHealthKit: true)
                     lastLoadDataTime = nil
                     await loadData()
+                    await checkXPostGoals()
                 }
             } else {
+                // 進捗の読み込み前に完了を書き込まないよう、初回表示後だけ確認する
+                if hasLoadedOnce { Task { await checkXPostGoals() } }
                 // 前回ロードから10分以上経過した場合のみ再取得（バッテリー節約）
                 let isStale = lastLoadDataTime.map { Date().timeIntervalSince($0) > 600 } ?? true
                 if isStale {

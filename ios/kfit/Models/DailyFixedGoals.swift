@@ -7,7 +7,14 @@ struct DailyCustomGoal: Codable, Identifiable, Equatable {
     let id: UUID
     var name: String
     var emoji: String
-    init(name: String, emoji: String) { self.id = UUID(); self.name = name; self.emoji = emoji }
+    /// 「X更新」項目のハッシュタグ（# なし）。設定されていれば、登録した X アカウントの今日の投稿を自動チェックする
+    var xHashtag: String?
+    init(name: String, emoji: String, xHashtag: String? = nil) {
+        self.id = UUID(); self.name = name; self.emoji = emoji; self.xHashtag = xHashtag
+    }
+
+    static let xPostName = "X更新"
+    var isXPost: Bool { !(xHashtag ?? "").isEmpty }
 }
 
 struct DailyFixedGoals: Codable, Equatable {

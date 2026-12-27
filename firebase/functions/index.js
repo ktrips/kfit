@@ -1046,3 +1046,59 @@ exports.inviteTestFlightTester = functions
       throw new functions.https.HttpsError('internal', error.message || 'TestFlight招待でエラーが発生しました');
     }
   });
+
+// ── X 投稿チェック（カスタム項目「X更新」）────────────────────────
+// 指定アカウントが since 以降に #hashtag を付けて投稿したかを X API v2 の recent search で調べる。
+// recent search は直近7日分のみ対象で、読み取りには有料の API 枠が必要。
+exports.checkXPost = functions
+  .runWith({ timeoutSeconds: 20, memory: '256MB', secrets: ['X_BEARER_TOKEN'] })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError('unauthenticated', 'ログインが必要です');
+    }
+    const handle = String((data && data.handle) || '').trim().replace(/^[@＠]/, '');
+    const hashtag = String((data && data.hashtag) || '').trim().replace(/^[#＃]+/, '');
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(handle)) {
+      throw new functions.https.HttpsError('invalid-argument', 'X アカウント名が不正です');
+    }
+    if (!hashtag || hashtag.length > 100 || /[\s"#＃()]/.test(hashtag)) {
+      throw new functions.https.HttpsError('invalid-argument', 'ハッシュタグが不正です');
+    }
+
+    const now = Date.now();
+    let since = new Date((data && data.since) || now - 24 * 3600 * 1000);
+    if (isNaN(since.getTime()) || since.getTime() > now - 30 * 1000) {
+      since = new Date(now - 24 * 3600 * 1000);
+    }
+    const oldest = now - 7 * 24 * 3600 * 1000 + 60 * 1000;
+    if (since.getTime() < oldest) since = new Date(oldest);
+
+    const token = process.env.X_BEARER_TOKEN;
+    if (!token) {
+      throw new functions.https.HttpsError('failed-precondition', 'X API が設定されていません');
+    }
+
+    const params = new URLSearchParams({
+      query: `from:${handle} #${hashtag}`,
+      start_time: since.toISOString(),
+      max_results: '10',
+    });
+    const res = await fetch(`https://api.x.com/2/tweets/search/recent?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 429) {
+      throw new functions.https.HttpsError('resource-exhausted', 'X API の利用上限に達しました');
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      console.error('[checkXPost] X API error', res.status, body.slice(0, 300));
+      throw new functions.https.HttpsError('unavailable', `X API エラー (${res.status})`);
+    }
+    const json = await res.json();
+    const posts = Array.isArray(json.data) ? json.data : [];
+    return {
+      found: posts.length > 0,
+      count: posts.length,
+      url: posts.length > 0 ? `https://x.com/${handle}/status/${posts[0].id}` : null,
+    };
+  });

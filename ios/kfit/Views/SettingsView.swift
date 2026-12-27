@@ -70,6 +70,7 @@ struct SettingsView: View {
     @State private var showAddDailyCustom = false
     @State private var newDailyGoalName = ""
     @State private var newDailyGoalEmoji = "⭐"
+    @State private var newDailyGoalHashtag = ""
     // 曜日毎の目標
     @State private var weekdayGoals: [WeekdayGoal] = (1...7).map { WeekdayGoal(weekday: $0) }
     @State private var selectedWeekday: Int? = nil
@@ -79,6 +80,7 @@ struct SettingsView: View {
     @State private var weekdayGoalsExpanded = false
     // SNSアカウント
     @AppStorage("sns.x.handle")        private var xHandle    = ""
+    @AppStorage("sns.threads.handle")  private var threadsHandle = ""
     @AppStorage("sns.instagram.handle") private var igHandle  = ""
     @AppStorage("sns.facebook.url")    private var fbUrl      = ""
     @AppStorage("sns.line.id")         private var lineId     = ""
@@ -849,9 +851,19 @@ struct SettingsView: View {
             ForEach(dailyFixedGoals.customGoals) { cg in
                 HStack(spacing: 8) {
                     Text(cg.emoji).font(.subheadline)
-                    Text(cg.name)
-                        .font(.subheadline).fontWeight(.medium)
-                        .foregroundColor(Color.duoDark)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(cg.name)
+                            .font(.subheadline).fontWeight(.medium)
+                            .foregroundColor(Color.duoDark)
+                        if let tag = cg.xHashtag, !tag.isEmpty {
+                            let handle = XPostChecker.normalizedHandle(xHandle)
+                            Text(handle.isEmpty
+                                 ? "#\(tag)・SNSアカウントで X を登録してください"
+                                 : "#\(tag)・@\(handle) の今日の投稿で自動完了")
+                                .font(.caption2)
+                                .foregroundColor(handle.isEmpty ? Color.duoRed : Color.duoSubtitle)
+                        }
+                    }
                     Spacer()
                     Button {
                         dailyFixedGoals.customGoals.removeAll { $0.id == cg.id }
@@ -866,7 +878,7 @@ struct SettingsView: View {
             }
 
             if dailyFixedGoals.customGoals.isEmpty {
-                Text("例: Duolingo📱・読書📖・勉強📚・日記📓など")
+                Text("例: Duolingo📱・読書📖・勉強📚・日記📓・X更新𝕏など")
                     .font(.caption2)
                     .foregroundColor(Color.duoSubtitle)
                     .padding(.leading, 36)
@@ -885,6 +897,7 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     dailyFixedGoalsSection
+                    snsAccountSection
                     weekdayGoalsSection
 
                     NavigationLink {
@@ -1071,8 +1084,12 @@ struct SettingsView: View {
             DailyCustomGoal(name: "日記",       emoji: "📓"),
             DailyCustomGoal(name: "瞑想",       emoji: "🧘"),
             DailyCustomGoal(name: "ジョギング", emoji: "🏃"),
+            DailyCustomGoal(name: DailyCustomGoal.xPostName, emoji: "𝕏"),
         ]
+        let isXPost = newDailyGoalName == DailyCustomGoal.xPostName
+        let tag = XPostChecker.normalizedTag(newDailyGoalHashtag)
         return NavigationView {
+            ScrollView {
             VStack(spacing: 20) {
                 HStack(spacing: 12) {
                     TextField("絵文字", text: $newDailyGoalEmoji)
@@ -1108,15 +1125,20 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.horizontal)
-                Spacer()
+
+                if isXPost {
+                    xPostFields(tag: tag)
+                        .padding(.horizontal)
+                }
             }
             .padding(.top, 20)
+            }
             .navigationTitle("カスタム項目を追加")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("キャンセル") {
-                        newDailyGoalName = ""; newDailyGoalEmoji = "⭐"; showAddDailyCustom = false
+                        resetDailyCustomForm()
                     }.foregroundColor(Color.duoSubtitle)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -1124,16 +1146,54 @@ struct SettingsView: View {
                         guard !newDailyGoalName.isEmpty else { return }
                         let goal = DailyCustomGoal(
                             name: newDailyGoalName,
-                            emoji: newDailyGoalEmoji.isEmpty ? "⭐" : String(newDailyGoalEmoji.prefix(2))
+                            emoji: newDailyGoalEmoji.isEmpty ? "⭐" : String(newDailyGoalEmoji.prefix(2)),
+                            xHashtag: isXPost ? tag : nil
                         )
                         dailyFixedGoals.customGoals.append(goal)
                         saveDailyFixedGoals()
-                        newDailyGoalName = ""; newDailyGoalEmoji = "⭐"; showAddDailyCustom = false
+                        resetDailyCustomForm()
+                        if isXPost { Task { await XPostChecker.shared.checkTodayGoals(force: true) } }
                     }
                     .foregroundColor(Color.duoGreen).fontWeight(.bold)
-                    .disabled(newDailyGoalName.isEmpty)
+                    .disabled(newDailyGoalName.isEmpty || (isXPost && tag.isEmpty))
                 }
             }
+        }
+    }
+
+    private func resetDailyCustomForm() {
+        newDailyGoalName = ""; newDailyGoalEmoji = "⭐"; newDailyGoalHashtag = ""
+        showAddDailyCustom = false
+    }
+
+    /// 「X更新」項目のハッシュタグと X アカウントの入力欄
+    private func xPostFields(tag: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ハッシュタグ")
+                .font(.subheadline).fontWeight(.bold).foregroundColor(Color.duoDark)
+            TextField("#タグ名（例: #今日の積み上げ）", text: $newDailyGoalHashtag)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .padding()
+                .background(Color(.systemGray6))
+                .cornerRadius(10)
+
+            Text("X アカウント")
+                .font(.subheadline).fontWeight(.bold).foregroundColor(Color.duoDark)
+            TextField("@username", text: $xHandle)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .keyboardType(.URL)
+                .padding()
+                .background(Color(.systemGray6))
+                .cornerRadius(10)
+
+            let handle = XPostChecker.normalizedHandle(xHandle)
+            Text(handle.isEmpty || tag.isEmpty
+                 ? "このアカウントが今日このタグで投稿すると、自動で完了になります。"
+                 : "@\(handle) が今日 #\(tag) を付けて投稿すると、自動で完了になります。")
+                .font(.caption)
+                .foregroundColor(Color.duoSubtitle)
         }
     }
 
@@ -1896,11 +1956,15 @@ struct SettingsView: View {
                        placeholder: "@username",
                        text: $xHandle)
                 Divider().padding(.leading, 54)
-                snsRow(emoji: "📸", label: "Instagram",
+                snsRow(emoji: "🧵", label: "Meta (Threads)",
+                       placeholder: "@username",
+                       text: $threadsHandle)
+                Divider().padding(.leading, 54)
+                snsRow(emoji: "📸", label: "Meta (Instagram)",
                        placeholder: "@username",
                        text: $igHandle)
                 Divider().padding(.leading, 54)
-                snsRow(emoji: "🔵", label: "Facebook",
+                snsRow(emoji: "🔵", label: "Meta (Facebook)",
                        placeholder: "プロフィールURL or 名前",
                        text: $fbUrl)
                 Divider().padding(.leading, 54)
@@ -1912,7 +1976,7 @@ struct SettingsView: View {
             .cornerRadius(14)
             .shadow(color: Color.black.opacity(0.05), radius: 4, y: 2)
 
-            Text("登録したアカウントはシェアシートに表示され、タップで直接投稿できます。アカウント情報はこのデバイスにのみ保存されます。")
+            Text("登録したアカウントはシェアシートに表示され、タップで直接投稿できます。X アカウントは、カスタム項目「X更新」の投稿チェックにも使います。アカウント情報はこのデバイスにのみ保存されます。")
                 .font(.caption2)
                 .foregroundColor(Color.duoSubtitle)
                 .padding(.horizontal, 4)

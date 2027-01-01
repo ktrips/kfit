@@ -767,6 +767,17 @@ class TimeSlotManager: ObservableObject {
         }
     }
 
+    /// 今日の体重計測を達成済みにする（アプリ内入力や Health の体重データを検知したとき）。
+    /// HealthKit の再同期（loadTodayProgress）を待たずにスパイラルの「体重計測」を完了にする。
+    func markWeightMeasured() async {
+        guard !progress.globalProgress.weightMeasured else { return }
+        var updatedProgress = progress
+        updatedProgress.globalProgress.weightMeasured = true
+        updatedProgress.globalProgress.lastUpdated = Date()
+        progress = updatedProgress
+        await saveTodayProgress()
+    }
+
     /// ログ記録（マインド入力）
     func recordMindInputLog(at timeSlot: TimeSlot) async {
         if var prog = progress.progressFor(timeSlot) {

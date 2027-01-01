@@ -637,6 +637,9 @@ struct DashboardView: View {
             }
             // fetch 完了後に1回だけ全副作用を実行
             .onChange(of: healthKit.lastFetchedAt) { _, _ in
+                if healthKit.todayBodyMassMeasurements > 0 {
+                    Task { await timeSlotManager.markWeightMeasured() }
+                }
                 scheduleMandalaRecompute()
                 scheduleWidgetDataUpdate()
                 schedulePFCAnalysis()

@@ -1779,7 +1779,10 @@ final class HealthKitManager: ObservableObject {
                                         start: timestamp, end: timestamp)
         do {
             try await store.save(sample)
-            await MainActor.run { self.latestBodyMass = kg }
+            await MainActor.run {
+                self.latestBodyMass = kg
+                if Calendar.current.isDateInToday(timestamp) { self.todayBodyMassMeasurements += 1 }
+            }
             dlog("[HealthKit] ✅ Body mass saved: \(String(format: "%.1f", kg)) kg")
             return true
         } catch {

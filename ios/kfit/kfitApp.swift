@@ -1282,6 +1282,7 @@ struct Diet90sWeightSheet: View {
         inputFocused = false
         Task {
             let ok = await healthKit.saveBodyMass(kg: kg)
+            if ok { await TimeSlotManager.shared.markWeightMeasured() }
             await MainActor.run {
                 isSaving = false
                 savedMessage = ok ? "✅ \(String(format: "%.1f", kg)) kg を記録しました" : "⚠️ 保存に失敗しました"
